@@ -140,7 +140,7 @@
                                 </div>
                                 <div class="text-right">
                                     <div class="font-semibold">₱{{ number_format($order->total, 2) }}</div>
-                                    <div class="text-sm text-gray-600">{{ ucfirst($order->status) }}</div>
+                                    <div class="text-sm text-gray-600">{{ ucfirst(str_replace('_', ' ', $order->sellerVisibleStatus())) }}</div>
                                 </div>
                             </div>
                         </li>
@@ -154,4 +154,3 @@
 
 @include('profile.payment-method-modal')
 @endsection
-

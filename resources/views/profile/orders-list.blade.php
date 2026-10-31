@@ -46,9 +46,8 @@
                         <p class="text-[10px] uppercase tracking-[0.2em] text-slate-400">Total</p>
                         <p class="text-xl font-semibold text-white sm:text-2xl">₱{{ number_format($order->total ?? $order->total_amount ?? 0, 2) }}</p>
                         @php
-                            $trackableStatuses = \App\Models\Order::TRACKABLE_STATUSES;
                             $isToShip = in_array($order->status, ['preparing', 'ready_for_pickup', 'shipped','to_ship','packed','confirmed']);
-                            $canCustomerTrack = in_array($order->status, $trackableStatuses, true)
+                            $canCustomerTrack = $order->isTrackable()
                                 && ! in_array($order->status, ['preparing', 'packed', 'confirmed', 'delivered', 'completed'], true);
                             $actionButtonClass = 'inline-flex min-h-[30px] w-[88px] items-center justify-center rounded-full px-2.5 py-1.5 text-center text-[10px] font-semibold leading-tight';
                         @endphp
@@ -123,9 +122,9 @@
                     const title = document.getElementById('modalOrderNumber');
                     modal.classList.remove('hidden');
                     content.innerHTML = '<p class="text-sm text-gray-600">Loading...</p>';
-                    // helper: fetch and render details, optionally initialize map and polling
-                    let mapIntervalId = null;
-                    let leafletState = { map: null, driverMarker: null, destMarker: null };
+                    // Keep the tracking map disabled in this order-details modal.
+                    let leafletState = { map: null, driverMarker: null, destMarker: null, trackingLine: null };
+                    const mapboxPublicToken = @json(config('services.mapbox.public_access_token'));
 
                     function haversineDistance(lat1, lon1, lat2, lon2){
                         function toRad(v){ return v * Math.PI / 180; }
@@ -179,19 +178,9 @@
                         html += '</ul></div>';
                         html += '<p id="orderTotal" class="mt-4 text-right font-bold">Total: ₱' + (Number(data.total || 0).toFixed(2)) + '</p>';
 
-                        // Map container & legend
-                        if (data.driver_latitude && data.driver_longitude && data.latitude && data.longitude) {
-                            html += '<div class="mt-4">';
-                            html += '<div id="orderMap" style="height:300px;width:100%;" class="rounded"></div>';
-                            html += '<div id="mapLegend" class="mt-2 text-sm text-gray-600"></div>';
-                            html += '</div>';
-                        }
-
                         content.innerHTML = html;
 
-                        // If at least one coordinate exists, initialize or update map
-                        if ((data.driver_latitude && data.driver_longitude) || (data.latitude && data.longitude)) {
-                            // Helper: request OSRM route and draw on leaflet map
+                        if (document.getElementById('orderMap')) {
                             function requestLeafletRouteModal(originLatLng, destinationLatLng) {
                                 if (!originLatLng || !destinationLatLng || !leafletState.map) return;
                                 const src = originLatLng.lng + ',' + originLatLng.lat;
@@ -206,6 +195,22 @@
                                 }).catch(()=>{});
                             }
 
+                            function updateModalTrackingLine() {
+                                if (!leafletState.map || !leafletState.driverMarker || !leafletState.destMarker) return;
+                                const points = [leafletState.driverMarker.getLatLng(), leafletState.destMarker.getLatLng()];
+                                if (leafletState.trackingLine) {
+                                    leafletState.trackingLine.setLatLngs(points);
+                                } else {
+                                    leafletState.trackingLine = L.polyline(points, {
+                                        color: '#f97316',
+                                        weight: 5,
+                                        opacity: 0.9,
+                                        dashArray: '9 7',
+                                    }).addTo(leafletState.map);
+                                }
+                                leafletState.trackingLine.bringToBack();
+                            }
+
                             // Setup Echo subscription for live updates (if Echo is configured)
                             function setupModalRealtime(orderId) {
                                 try {
@@ -214,13 +219,16 @@
                                         ch.stopListening('RiderLocationUpdated');
                                         ch.listen('RiderLocationUpdated', function(payload){
                                             try {
-                                                if (payload && payload.driver_latitude && payload.driver_longitude) {
+                                                if (payload && payload.driver_latitude !== null && payload.driver_longitude !== null) {
                                                     const dLat2 = Number(payload.driver_latitude);
                                                     const dLon2 = Number(payload.driver_longitude);
                                                     if (leafletState.driverMarker) leafletState.driverMarker.setLatLng([dLat2, dLon2]);
-                                                    else leafletState.driverMarker = L.marker([dLat2, dLon2], {title:'Driver'}).addTo(leafletState.map);
+                                                    else {
+                                                        leafletState.driverMarker = L.marker([dLat2, dLon2], {title:'Driver'}).addTo(leafletState.map);
+                                                        leafletState.map.setView([dLat2, dLon2], 13);
+                                                    }
                                                     if (leafletState.destMarker) {
-                                                        // refresh route
+                                                        updateModalTrackingLine();
                                                         requestLeafletRouteModal(leafletState.driverMarker.getLatLng(), leafletState.destMarker.getLatLng());
                                                     }
                                                     const legendNode2 = document.getElementById('mapLegend');
@@ -229,6 +237,8 @@
                                                         const km2 = haversineDistance(dLat2, dLon2, to.lat, to.lng);
                                                         const eta2 = (km2 / 40) * 60;
                                                         legendNode2.innerHTML = '<strong>Distance:</strong> ' + km2.toFixed(2) + ' km &nbsp; • &nbsp; <strong>ETA:</strong> ' + formatDurationMinutes(eta2) + ' &nbsp; • &nbsp; <strong>Last update:</strong> just now';
+                                                    } else if (legendNode2) {
+                                                        legendNode2.textContent = 'Rider location: ' + dLat2.toFixed(5) + ', ' + dLon2.toFixed(5) + ' · updated just now';
                                                     }
                                                 }
                                             } catch (e) { console.warn('Modal Echo handler error', e); }
@@ -239,17 +249,23 @@
 
                             loadLeaflet(function(){
                                 try {
-                                    const hasDriver = (data.driver_latitude && data.driver_longitude);
-                                    const hasDest = (data.latitude && data.longitude);
+                                    const hasDriver = (data.driver_latitude !== null && data.driver_latitude !== '' && data.driver_longitude !== null && data.driver_longitude !== '');
+                                    const hasDest = (data.latitude !== null && data.latitude !== '' && data.longitude !== null && data.longitude !== '');
                                     const dLat = hasDriver ? Number(data.driver_latitude) : null;
                                     const dLon = hasDriver ? Number(data.driver_longitude) : null;
                                     const toLat = hasDest ? Number(data.latitude) : null;
                                     const toLon = hasDest ? Number(data.longitude) : null;
 
                                     if (!leafletState.map) {
-                                        const center = hasDriver ? [dLat, dLon] : (hasDest ? [toLat, toLon] : [14.5995, 120.9842]);
-                                        leafletState.map = L.map('orderMap').setView(center, 13);
-                                        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19}).addTo(leafletState.map);
+                                        const center = hasDriver ? [dLat, dLon] : (hasDest ? [toLat, toLon] : [12.8797, 121.7740]);
+                                        leafletState.map = L.map('orderMap').setView(center, hasDriver || hasDest ? 13 : 6);
+                                        const tileUrl = mapboxPublicToken
+                                            ? 'https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/256/{z}/{x}/{y}?access_token=' + encodeURIComponent(mapboxPublicToken)
+                                            : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+                                        const tileAttribution = mapboxPublicToken
+                                            ? '&copy; <a href="https://www.mapbox.com/about/maps/">Mapbox</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                                            : '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>';
+                                        L.tileLayer(tileUrl, {maxZoom: mapboxPublicToken ? 22 : 19, attribution: tileAttribution}).addTo(leafletState.map);
 
                                         if (hasDriver) {
                                             leafletState.driverMarker = L.marker([dLat, dLon], {title: 'Driver'}).addTo(leafletState.map);
@@ -257,6 +273,7 @@
                                         if (hasDest) {
                                             leafletState.destMarker = L.marker([toLat, toLon], {title: 'Destination', icon: L.icon({iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png', iconSize: [25,41], iconAnchor:[12,41]})}).addTo(leafletState.map);
                                         }
+                                        updateModalTrackingLine();
 
                                         // Fit to available markers
                                         const markers = [];
@@ -276,6 +293,7 @@
                                             if (leafletState.destMarker) leafletState.destMarker.setLatLng([toLat, toLon]);
                                             else leafletState.destMarker = L.marker([toLat, toLon], {title:'Destination', icon: L.icon({iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png', iconSize:[25,41], iconAnchor:[12,41]})}).addTo(leafletState.map);
                                         }
+                                        updateModalTrackingLine();
 
                                         const markers = [];
                                         if (leafletState.driverMarker) markers.push(leafletState.driverMarker.getLatLng());
@@ -313,21 +331,27 @@
                                 fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
                                     .then(r => r.json())
                                     .then(newData => {
-                                        if (newData && newData.driver_latitude && newData.driver_longitude) {
-                                            // update markers and legend
+                                        if (newData && newData.driver_latitude !== null && newData.driver_latitude !== '' && newData.driver_longitude !== null && newData.driver_longitude !== '') {
                                             const dLat2 = Number(newData.driver_latitude);
                                             const dLon2 = Number(newData.driver_longitude);
-                                            const toLat2 = Number(newData.latitude);
-                                            const toLon2 = Number(newData.longitude);
                                             if (leafletState.driverMarker) leafletState.driverMarker.setLatLng([dLat2, dLon2]);
-                                            if (leafletState.destMarker) leafletState.destMarker.setLatLng([toLat2, toLon2]);
-                                            // update route using OSRM
-                                            try { requestLeafletRouteModal(leafletState.driverMarker.getLatLng(), leafletState.destMarker.getLatLng()); } catch(e){}
-                                            const km2 = haversineDistance(dLat2, dLon2, toLat2, toLon2);
-                                            const eta2 = (km2 / 40) * 60;
+                                            else leafletState.driverMarker = L.marker([dLat2, dLon2], {title:'Driver'}).addTo(leafletState.map);
+                                            updateModalTrackingLine();
+                                            if (leafletState.destMarker) {
+                                                requestLeafletRouteModal(leafletState.driverMarker.getLatLng(), leafletState.destMarker.getLatLng());
+                                            } else {
+                                                leafletState.map.setView([dLat2, dLon2], 13);
+                                            }
                                             const last2 = newData.driver_updated_at || newData.order_updated_at || null;
                                             const legendNode2 = document.getElementById('mapLegend');
-                                            if (legendNode2) legendNode2.innerHTML = '<strong>Distance:</strong> ' + km2.toFixed(2) + ' km &nbsp; • &nbsp; <strong>ETA:</strong> ' + formatDurationMinutes(eta2) + ' &nbsp; • &nbsp; <strong>Last update:</strong> ' + relativeTime(last2);
+                                            if (legendNode2 && leafletState.destMarker) {
+                                                const destination = leafletState.destMarker.getLatLng();
+                                                const km2 = haversineDistance(dLat2, dLon2, destination.lat, destination.lng);
+                                                const eta2 = (km2 / 40) * 60;
+                                                legendNode2.innerHTML = '<strong>Distance:</strong> ' + km2.toFixed(2) + ' km &nbsp; • &nbsp; <strong>ETA:</strong> ' + formatDurationMinutes(eta2) + ' &nbsp; • &nbsp; <strong>Last update:</strong> ' + relativeTime(last2);
+                                            } else if (legendNode2) {
+                                                legendNode2.textContent = 'Rider location: ' + dLat2.toFixed(5) + ', ' + dLon2.toFixed(5) + ' · Last update: ' + relativeTime(last2);
+                                            }
                                         }
                                         // also refresh items/total if changed
                                         if (newData && typeof newData.total !== 'undefined'){
@@ -336,6 +360,7 @@
                                         }
                                     }).catch(()=>{});
                             }, 8000);
+                            setupModalRealtime(id);
                         }
                     }
 
@@ -348,8 +373,6 @@
                                 return;
                             }
                                     renderData(data);
-                                    // setup real-time after rendering
-                                    try { setupModalRealtime(data.id || {{ $order->id ?? 'null' }}); } catch(e){}
                         }).catch(e => {
                             content.innerHTML = '<p class="text-red-600">Unable to load details.</p>';
                         });
@@ -363,16 +386,13 @@
             if (closeBtn && !closeBtn._closeAttached) {
                 closeBtn.addEventListener('click', function(){
                     const modalEl = document.getElementById('orderModal');
-                    // stop polling and cleanup map
-                    if (modalEl && modalEl._mapPoll) { clearInterval(modalEl._mapPoll); modalEl._mapPoll = null; }
-                    if (window.leafletState && window.leafletState.map) { try{ window.leafletState.map.remove(); }catch(e){} window.leafletState = null; }
                     modalEl.classList.add('hidden');
                 });
                 closeBtn._closeAttached = true;
             }
             const modal = document.getElementById('orderModal');
             if (modal && !modal._outsideAttached) {
-                modal.addEventListener('click', function(e){ if (e.target === this) { if (this._mapPoll) { clearInterval(this._mapPoll); this._mapPoll = null; } this.classList.add('hidden'); } });
+                modal.addEventListener('click', function(e){ if (e.target === this) { this.classList.add('hidden'); } });
                 modal._outsideAttached = true;
             }
         };

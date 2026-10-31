@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use App\Services\CartService;
+use App\Services\GeocodingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -53,19 +54,26 @@ class OrderController extends Controller
     /**
      * Return order details as JSON for modal (shipping, items, tracking, map).
      */
-    public function ajaxDetails(Order $order)
+    public function ajaxDetails(Order $order, GeocodingService $geocoding)
     {
         // Only allow if user owns the order
         if ($order->user_id !== Auth::id()) {
             return response()->json(['error' => 'Unauthorized'], 403);
         }
+
+        $geocoding->populateOrderCoordinates($order);
+
         $shipment = $order->shipment;
 
         $latitude = $order->latitude;
         $longitude = $order->longitude;
 
-        $driverLatitude = $order->driver_latitude;
-        $driverLongitude = $order->driver_longitude;
+        $latestDriverLocation = $order->trackingHistory()
+            ->whereNotNull('latitude')
+            ->whereNotNull('longitude')
+            ->first();
+        $driverLatitude = $order->driver_latitude ?? $latestDriverLocation?->latitude;
+        $driverLongitude = $order->driver_longitude ?? $latestDriverLocation?->longitude;
 
         $fullAddress = trim(sprintf('%s, %s, %s, %s %s, Philippines',
             $order->street_address,
@@ -103,6 +111,8 @@ class OrderController extends Controller
             ] : null,
             'driver_latitude' => $driverLatitude,
             'driver_longitude' => $driverLongitude,
+            'driver_updated_at' => $order->driver_location_updated_at?->toIso8601String()
+                ?? $latestDriverLocation?->timestamp?->toIso8601String(),
         ]);
     }
 

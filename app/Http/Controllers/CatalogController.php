@@ -36,7 +36,7 @@ class CatalogController extends Controller
         }
 
         // --- 2. Build the Product Query ---
-        $query = Product::query()->with('category')
+        $query = Product::query()->with(['category', 'seller'])
             ->withSum('orderItems as sold_quantity', 'quantity')
             ->withAvg('reviews as average_rating', 'rating')
             ->where(function ($q) {

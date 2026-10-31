@@ -12,42 +12,46 @@
 
             <div>
                 <label class="mb-1 block text-sm font-medium text-gray-700">Full Name *</label>
-                <input type="text" name="name" value="{{ old('name', $user->name ?? '') }}" required class="min-h-[40px] w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                <input type="text" name="name" value="{{ old('name', $defaultAddress->recipient_name ?? $user->name ?? '') }}" required class="min-h-[40px] w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
             </div>
 
             <div>
                 <label class="mb-1 block text-sm font-medium text-gray-700">Phone Number *</label>
-                <input type="text" name="phone" value="{{ old('phone') }}" required class="min-h-[40px] w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="09XXXXXXXXX">
+                <input type="text" name="phone" value="{{ old('phone', $defaultAddress->phone_number ?? $user->phone_number ?? '') }}" required class="min-h-[40px] w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="09XXXXXXXXX">
             </div>
 
             <div>
                 <label class="mb-1 block text-sm font-medium text-gray-700">Street Address *</label>
-                <input type="text" name="address" value="{{ old('address') }}" required class="min-h-[40px] w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="House/Unit No., Building, Street Name">
-            </div>
-
-            <div>
-                <label class="mb-1 block text-sm font-medium text-gray-700">Barangay *</label>
-                <input type="text" name="barangay" value="{{ old('barangay') }}" required class="min-h-[40px] w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
-            </div>
-
-            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                    <label class="mb-1 block text-sm font-medium text-gray-700">City/Municipality</label>
-                    <input type="text" name="city" value="{{ old('city', 'Victoria') }}" class="min-h-[40px] w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
-                </div>
-                <div>
-                    <label class="mb-1 block text-sm font-medium text-gray-700">Province</label>
-                    <input type="text" name="province" value="{{ old('province', 'Oriental Mindoro') }}" class="min-h-[40px] w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
-                </div>
+                <input type="text" name="address" value="{{ old('address', $defaultAddress->street_address ?? '') }}" required autocomplete="street-address" aria-autocomplete="list" aria-controls="addressSuggestions" class="address-autocomplete min-h-[40px] w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="House/Unit No., Building, Street Name">
             </div>
 
             <div>
                 <label class="mb-1 block text-sm font-medium text-gray-700">Postal Code *</label>
-                <input type="text" name="postal_code" value="{{ old('postal_code', '5205') }}" required class="min-h-[40px] w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                <input type="text" name="postal_code" value="{{ old('postal_code', $defaultAddress->postal_code ?? '') }}" required maxlength="4" pattern="[0-9]{4}" inputmode="numeric" autocomplete="postal-code" class="min-h-[40px] w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="e.g. 5205">
+                <p id="postalCodeStatus" class="mt-1 min-h-5 text-xs text-gray-600" aria-live="polite">Enter a 4-digit Philippine postal code.</p>
             </div>
 
+            <div>
+                <label class="mb-1 block text-sm font-medium text-gray-700">Barangay *</label>
+                <input type="text" name="barangay" value="{{ old('barangay', $defaultAddress->barangay ?? '') }}" required autocomplete="address-level3" class="location-auto-fill min-h-[40px] w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="Filled from postal code">
+            </div>
+
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                    <label class="mb-1 block text-sm font-medium text-gray-700">City/Municipality *</label>
+                    <input type="text" name="city" value="{{ old('city', $defaultAddress->city ?? '') }}" required autocomplete="address-level2" class="location-auto-fill min-h-[40px] w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="Filled from postal code">
+                </div>
+                <div>
+                    <label class="mb-1 block text-sm font-medium text-gray-700">Province *</label>
+                    <input type="text" name="province" value="{{ old('province', $defaultAddress->province ?? '') }}" required autocomplete="address-level1" class="location-auto-fill min-h-[40px] w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="Filled from postal code">
+                </div>
+            </div>
+
+            <div id="addressSuggestions" role="listbox" aria-label="Address suggestions" class="hidden overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm"></div>
+            <p id="addressSuggestionStatus" class="min-h-5 text-sm text-gray-600" aria-live="polite"></p>
             <input type="hidden" name="latitude" id="latitude" value="{{ old('latitude') }}">
             <input type="hidden" name="longitude" id="longitude" value="{{ old('longitude') }}">
+            <p class="text-xs text-gray-500">Enter a city/municipality or delivery address, then choose a matching suggestion to fill the address and map location.</p>
         </fieldset>
 
         <!-- Payment Method -->
@@ -61,12 +65,18 @@
                     <div class="text-sm text-gray-600">Pay when your order arrives</div>
                 </div>
             </label>
-            <label class="flex cursor-pointer items-center gap-3 rounded-lg border border-gray-300 p-3 transition hover:bg-gray-50 has-[:checked]:border-orange-500 has-[:checked]:bg-orange-50">
-                <input type="radio" name="payment_method" value="gcash" {{ old('payment_method') === 'gcash' ? 'checked' : '' }} required class="">
+            <label class="flex {{ $paymongoConfigured ? 'cursor-pointer hover:bg-gray-50' : 'cursor-not-allowed opacity-60' }} items-center gap-3 rounded-lg border border-gray-300 p-3 transition has-[:checked]:border-orange-500 has-[:checked]:bg-orange-50">
+                <input type="radio" name="payment_method" value="gcash" {{ old('payment_method') === 'gcash' ? 'checked' : '' }} {{ !$paymongoConfigured ? 'disabled' : '' }} required class="">
                 <img src="https://www.thefastmode.com/media/k2/items/src/03160998318f697230a7e611fb0fa87d.jpg?t=20200629_013741" alt="GCash" class="h-10 w-14 object-contain rounded bg-white p-1 shadow-sm">
                 <div>
-                    <div class="font-semibold text-gray-900">GCash</div>
-                    <div class="text-sm text-gray-600">You will enter your GCash number, name, and OTP securely on PayMongo.</div>
+                    <div class="font-semibold text-gray-900">GCash QR Payment</div>
+                    <div class="text-sm text-gray-600">
+                        @if($paymongoConfigured)
+                            Pay securely through PayMongo checkout, where the GCash QR and payment instructions will be displayed.
+                        @else
+                            Temporarily unavailable because online payment is not configured.
+                        @endif
+                    </div>
                 </div>
             </label>
         </fieldset>
@@ -109,59 +119,240 @@
 </div>
 
 @push('scripts')
-    @if(!empty(env('GOOGLE_MAPS_API_KEY')))
-        <script async defer src="https://maps.googleapis.com/maps/api/js?key={{ env('GOOGLE_MAPS_API_KEY') }}&callback=initOrderGeocoding"></script>
-        <script>
-            function initOrderGeocoding() {
-                const geocoder = new google.maps.Geocoder();
-                const streetEl = document.querySelector('input[name="address"]');
-                const barangayEl = document.querySelector('input[name="barangay"]');
-                const cityEl = document.querySelector('input[name="city"]');
-                const provinceEl = document.querySelector('input[name="province"]');
-                const postalCodeEl = document.querySelector('input[name="postal_code"]');
-                const latitudeEl = document.getElementById('latitude');
-                const longitudeEl = document.getElementById('longitude');
-                const form = document.querySelector('form[action="{{ route('checkout.process') }}"]');
+    <script>
+        const addressFields = Array.from(document.querySelectorAll('.address-autocomplete'));
+        const suggestionsList = document.getElementById('addressSuggestions');
+        const suggestionStatus = document.getElementById('addressSuggestionStatus');
+        const latitudeField = document.getElementById('latitude');
+        const longitudeField = document.getElementById('longitude');
+        let suggestionTimer = null;
+        let suggestionRequest = null;
+        let suggestionRequestId = 0;
+        let postalRequest = null;
+        const postalField = document.querySelector('[name="postal_code"]');
+        const postalStatus = document.getElementById('postalCodeStatus');
+        const barangayField = document.querySelector('[name="barangay"]');
+        const cityField = document.querySelector('[name="city"]');
+        const provinceField = document.querySelector('[name="province"]');
 
-                function buildAddress() {
-                    const parts = [streetEl.value, barangayEl.value, cityEl.value, provinceEl.value, postalCodeEl.value];
-                    return parts.filter(Boolean).join(', ');
-                }
+        function applyPostalLocation(location) {
+            barangayField.value = location.barangay || '';
+            cityField.value = location.city || '';
+            provinceField.value = location.province || '';
+            latitudeField.value = location.latitude || '';
+            longitudeField.value = location.longitude || '';
+        }
 
-                async function geocodeAddress() {
-                    const address = buildAddress();
-                    if (!address) {
+        function lookupPostalCode() {
+            const postalCode = postalField.value.trim();
+            if (!/^\d{4}$/.test(postalCode)) {
+                if (postalRequest) postalRequest.abort();
+                postalStatus.textContent = 'Enter a 4-digit Philippine postal code.';
+                return;
+            }
+
+            if (postalRequest) postalRequest.abort();
+            postalRequest = new AbortController();
+            postalStatus.textContent = 'Looking up location...';
+
+            fetch('{{ route("checkout.postal-code") }}?postal_code=' + encodeURIComponent(postalCode), {
+                headers: { 'Accept': 'application/json' },
+                signal: postalRequest.signal,
+            })
+                .then(function (response) {
+                    if (!response.ok) throw new Error('Postal code lookup failed.');
+                    return response.json();
+                })
+                .then(function (data) {
+                    const locations = data.locations || [];
+                    if (!locations.length) {
+                        postalStatus.textContent = 'Postal code not found. Please check it and try again.';
                         return;
                     }
 
-                    geocoder.geocode({ address }, (results, status) => {
-                        if (status === 'OK' && results && results[0]) {
-                            const location = results[0].geometry.location;
-                            latitudeEl.value = location.lat();
-                            longitudeEl.value = location.lng();
-                        }
+                    const uniqueLocations = locations.filter(function (location, index) {
+                        return locations.findIndex(function (candidate) {
+                            return candidate.barangay === location.barangay && candidate.city === location.city && candidate.province === location.province;
+                        }) === index;
                     });
-                }
+                    applyPostalLocation(uniqueLocations[0]);
+                    postalStatus.textContent = uniqueLocations.length > 1
+                        ? 'Location found. Choose your barangay below if needed.'
+                        : 'Location filled automatically.';
 
-                [streetEl, barangayEl, cityEl, provinceEl, postalCodeEl].forEach(element => {
-                    element.addEventListener('blur', geocodeAddress);
-                });
-
-                form.addEventListener('submit', (event) => {
-                    if (!latitudeEl.value || !longitudeEl.value) {
-                        event.preventDefault();
-                        geocodeAddress();
-                        setTimeout(() => {
-                            if (latitudeEl.value && longitudeEl.value) {
-                                form.submit();
-                            } else {
-                                form.submit();
-                            }
-                        }, 500);
+                    if (uniqueLocations.length > 1 && !uniqueLocations[0].barangay) {
+                        barangayField.readOnly = false;
+                    } else if (uniqueLocations.length > 1) {
+                        const choices = uniqueLocations.map(function (location) { return location.barangay || ''; }).filter(Boolean);
+                        const customChoice = window.prompt('This postal code covers several barangays. Enter your barangay: ' + choices.join(', '));
+                        if (customChoice) {
+                            const match = uniqueLocations.find(function (location) { return (location.barangay || '').toLowerCase() === customChoice.trim().toLowerCase(); });
+                            applyPostalLocation(match || uniqueLocations[0]);
+                            if (match) barangayField.value = match.barangay;
+                        }
+                    }
+                })
+                .catch(function (error) {
+                    if (error.name !== 'AbortError') {
+                        postalStatus.textContent = 'Location lookup is unavailable. Please enter the address manually if needed.';
                     }
                 });
+        }
+
+        postalField.addEventListener('input', function () {
+            postalField.value = postalField.value.replace(/[^0-9]/g, '').slice(0, 4);
+            barangayField.value = '';
+            cityField.value = '';
+            provinceField.value = '';
+            latitudeField.value = '';
+            longitudeField.value = '';
+            window.clearTimeout(suggestionTimer);
+            suggestionTimer = window.setTimeout(lookupPostalCode, 500);
+        });
+
+        function currentAddressQuery(activeField) {
+            const fieldsByInput = {
+                address: ['address', 'barangay', 'city', 'province', 'postal_code'],
+                barangay: ['barangay', 'city', 'province'],
+                city: ['city'],
+                province: ['province'],
+                postal_code: ['postal_code', 'city', 'province'],
+            };
+            const parts = fieldsByInput[activeField]
+                .map(function (name) {
+                    return document.querySelector('[name="' + name + '"]').value.trim();
+                })
+                .filter(Boolean);
+            const uniqueParts = parts.filter(function (part, index) {
+                return parts.findIndex(function (candidate) {
+                    return candidate.toLowerCase() === part.toLowerCase();
+                }) === index;
+            });
+
+            return uniqueParts.concat('Philippines').join(', ');
+        }
+
+        function closeAddressSuggestions() {
+            if (suggestionRequest) {
+                suggestionRequest.abort();
+                suggestionRequest = null;
             }
-        </script>
-    @endif
+            suggestionRequestId++;
+            suggestionsList.classList.add('hidden');
+            suggestionsList.replaceChildren();
+        }
+
+        function selectAddressSuggestion(suggestion) {
+            window.clearTimeout(suggestionTimer);
+            const fieldValues = {
+                address: suggestion.street_address,
+                barangay: suggestion.barangay,
+                city: suggestion.city,
+                province: suggestion.province,
+                postal_code: suggestion.postal_code,
+            };
+
+            Object.entries(fieldValues).forEach(function ([name, value]) {
+                if (value) {
+                    document.querySelector('[name="' + name + '"]').value = value;
+                }
+            });
+
+            latitudeField.value = suggestion.latitude;
+            longitudeField.value = suggestion.longitude;
+            suggestionStatus.textContent = 'Address selected. The map location is ready.';
+            closeAddressSuggestions();
+        }
+
+        function renderAddressSuggestions(suggestions) {
+            suggestionsList.replaceChildren();
+
+            suggestions.forEach(function (suggestion) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.setAttribute('role', 'option');
+                button.className = 'block w-full border-b border-gray-100 px-4 py-3 text-left text-sm text-gray-800 last:border-0 hover:bg-emerald-50 focus:bg-emerald-50 focus:outline-none';
+                button.textContent = suggestion.display_name;
+                button.addEventListener('click', function () {
+                    selectAddressSuggestion(suggestion);
+                });
+                suggestionsList.appendChild(button);
+            });
+
+            suggestionsList.classList.toggle('hidden', suggestions.length === 0);
+            suggestionStatus.textContent = suggestions.length
+                ? 'Choose a matching address to fill the delivery details.'
+                : 'No matching address found. You can still enter the address manually.';
+        }
+
+        function requestAddressSuggestions(activeField) {
+            const query = currentAddressQuery(activeField);
+            if (query.replace(/,\s*Philippines$/, '').trim().length < 3) {
+                closeAddressSuggestions();
+                suggestionStatus.textContent = 'Enter at least 3 characters to find an address.';
+                return;
+            }
+
+            if (suggestionRequest) {
+                suggestionRequest.abort();
+            }
+
+            suggestionRequest = new AbortController();
+            const requestId = ++suggestionRequestId;
+            suggestionStatus.textContent = 'Searching Philippine addresses...';
+            fetch('{{ route("checkout.address-suggestions") }}?q=' + encodeURIComponent(query), {
+                headers: { 'Accept': 'application/json' },
+                signal: suggestionRequest.signal,
+            })
+                .then(function (response) {
+                    if (!response.ok) {
+                        throw new Error('Address search failed.');
+                    }
+                    return response.json();
+                })
+                .then(function (data) {
+                    if (requestId !== suggestionRequestId) {
+                        return;
+                    }
+                    renderAddressSuggestions(data.suggestions || []);
+                })
+                .catch(function (error) {
+                    if (error.name !== 'AbortError' && requestId === suggestionRequestId) {
+                        suggestionStatus.textContent = 'Address lookup is temporarily unavailable. You can still enter the address manually.';
+                    }
+                });
+        }
+
+        addressFields.forEach(function (field) {
+            field.addEventListener('input', function () {
+                latitudeField.value = '';
+                longitudeField.value = '';
+                closeAddressSuggestions();
+                window.clearTimeout(suggestionTimer);
+                suggestionTimer = window.setTimeout(function () {
+                    requestAddressSuggestions(field.name);
+                }, 1000);
+            });
+
+            field.addEventListener('focus', function () {
+                if (field.value.trim().length >= 3) {
+                    window.clearTimeout(suggestionTimer);
+                    suggestionTimer = window.setTimeout(function () {
+                        requestAddressSuggestions(field.name);
+                    }, 300);
+                }
+            });
+        });
+
+        document.addEventListener('click', function (event) {
+            if (!event.target.closest('.address-autocomplete') && !event.target.closest('#addressSuggestions')) {
+                closeAddressSuggestions();
+            }
+        });
+
+        if (postalField.value.trim()) {
+            lookupPostalCode();
+        }
+    </script>
 @endpush
 @endsection

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class AdminFinancialController extends Controller
@@ -22,6 +23,25 @@ class AdminFinancialController extends Controller
         // Calculate estimated seller commissions (10% of total revenue)
         $sellerCommissions = $totalRevenue * 0.10;
 
+        $monthExpression = match (DB::connection()->getDriverName()) {
+            'sqlite' => "CAST(strftime('%m', created_at) AS INTEGER)",
+            'pgsql' => 'CAST(EXTRACT(MONTH FROM created_at) AS INTEGER)',
+            default => 'MONTH(created_at)',
+        };
+
+        $revenueByMonth = Order::query()
+            ->selectRaw($monthExpression . ' as month, SUM(total) as revenue')
+            ->whereYear('created_at', now()->year)
+            ->groupBy('month')
+            ->pluck('revenue', 'month');
+
+        $monthlyRevenueLabels = collect(range(1, 12))
+            ->map(fn (int $month): string => \Carbon\Carbon::create(now()->year, $month, 1)->format('M'))
+            ->all();
+        $monthlyRevenueData = collect(range(1, 12))
+            ->map(fn (int $month): float => (float) ($revenueByMonth[$month] ?? 0))
+            ->all();
+
         $recentOrders = Order::with('user')
             ->latest()
             ->take(10)
@@ -33,6 +53,8 @@ class AdminFinancialController extends Controller
             'totalOrders',
             'avgOrderValue',
             'sellerCommissions',
+            'monthlyRevenueLabels',
+            'monthlyRevenueData',
             'recentOrders'
         ));
     }

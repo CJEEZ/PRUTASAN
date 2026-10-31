@@ -99,6 +99,7 @@
         const orderLng = {{ $order?->longitude ?? 'null' }};
         const driverLat = {{ $order?->driver_latitude ?? 'null' }};
         const driverLng = {{ $order?->driver_longitude ?? 'null' }};
+        const mapboxPublicToken = @json(config('services.mapbox.public_access_token'));
 
         if (orderLat === null || orderLng === null) {
             mapContainer.innerHTML = '<div class="flex h-full items-center justify-center text-gray-500">Delivery location not set.</div>';
@@ -108,8 +109,15 @@
         const map = L.map('order-tracking-map').setView([orderLat, orderLng], driverLat && driverLng ? 11 : 14);
         window.orderTrackingMap = map;
 
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            attribution: '© OpenStreetMap contributors'
+        const tileUrl = mapboxPublicToken
+            ? 'https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/256/{z}/{x}/{y}?access_token=' + encodeURIComponent(mapboxPublicToken)
+            : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+        const tileAttribution = mapboxPublicToken
+            ? '&copy; <a href="https://www.mapbox.com/about/maps/">Mapbox</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+            : '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>';
+        L.tileLayer(tileUrl, {
+            maxZoom: mapboxPublicToken ? 22 : 19,
+            attribution: tileAttribution,
         }).addTo(map);
 
         L.marker([orderLat, orderLng]).addTo(map).bindPopup('Delivery Location').openPopup();

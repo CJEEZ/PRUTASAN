@@ -92,7 +92,22 @@ Then test with: `http://localhost:8000/auth/google`
 
 ---
 
-### 🔴 Issue 6: Check Error Logs
+### 🔴 Issue 6: Google login fails on a mobile simulator
+
+The simulator cannot use `127.0.0.1` or `localhost` to reach the Laravel server on your PC; those addresses point back to the simulator. Google web OAuth also requires HTTPS for callback URLs that are not localhost.
+
+1. Expose the local Laravel site through an HTTPS development tunnel or another HTTPS development URL.
+2. Set `APP_URL` in `.env` to that HTTPS URL.
+3. Set `GOOGLE_REDIRECT_URI` to the exact callback URL, ending in `/auth/google/callback`.
+4. Add that same callback URL under **Google Cloud Console** → **APIs & Services** → **Credentials** → your OAuth client → **Authorized redirect URIs**.
+5. Open the HTTPS app URL in the simulator and start sign-in using its system browser. Google may block OAuth inside embedded WebViews.
+6. Run `php artisan config:clear` and restart the app/server.
+
+Keep the tunnel URL stable during testing. If it changes, update both `.env` and Google Cloud Console. Android Studio's `10.0.2.2` can reach the host machine, but it does not replace the HTTPS callback requirement for a Google web OAuth client.
+
+---
+
+### 🔴 Issue 7: Check Error Logs
 
 **Solution:**
 1. Open your Laravel log file:
@@ -110,6 +125,7 @@ Then test with: `http://localhost:8000/auth/google`
    ```
    GOOGLE_CLIENT_ID=your_id_here
    GOOGLE_CLIENT_SECRET=your_secret_here
+   GOOGLE_REDIRECT_URI=${APP_URL}/auth/google/callback
    ```
 
 2. ✅ Clear cache:
@@ -151,4 +167,3 @@ Then test with: `http://localhost:8000/auth/google`
 2. Check **storage/logs/laravel.log** for detailed error
 3. Verify your **credentials are correct** (copy-paste from Google Console)
 4. Make sure **Laravel server is running**
-

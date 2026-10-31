@@ -59,6 +59,9 @@
                     <p class="font-semibold text-slate-900">Seller details</p>
                     <div class="mt-2 space-y-1.5 sm:mt-3 sm:space-y-2">
                         @if($product->seller)
+                            @if($product->seller->shop_name)
+                                <p class="font-semibold text-slate-900">{{ $product->seller->shop_name }}</p>
+                            @endif
                             <p>{{ $product->seller->name }}</p>
                             @if(!empty($product->seller->phone))
                                 <p>{{ $product->seller->phone }}</p>

@@ -156,6 +156,47 @@
             </div>
         </div>
 
+        <!-- Seller Requirements -->
+        <div class="mt-6 bg-white rounded-lg shadow-md p-6">
+            <div class="flex flex-wrap items-start justify-between gap-3 mb-5">
+                <div>
+                    <h3 class="text-xl font-bold text-gray-900">Seller Requirements</h3>
+                    <p class="text-sm text-gray-500 mt-1">Information submitted for seller approval.</p>
+                </div>
+                @if($seller->seller_request_date)
+                    <span class="px-3 py-1 rounded-full bg-gray-100 text-sm font-medium text-gray-700">
+                        Submitted {{ $seller->seller_request_date->format('M d, Y h:i A') }}
+                    </span>
+                @endif
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="rounded-lg border border-gray-200 p-4">
+                    <p class="text-xs font-semibold uppercase text-gray-500">Shop Name</p>
+                    <p class="mt-1 text-gray-900 font-medium">{{ $seller->shop_name ?: 'Not provided' }}</p>
+                </div>
+                <div class="rounded-lg border border-gray-200 p-4">
+                    <p class="text-xs font-semibold uppercase text-gray-500">Business Type</p>
+                    <p class="mt-1 text-gray-900 font-medium">{{ $seller->business_type ?: 'Not provided' }}</p>
+                </div>
+                <div class="rounded-lg border border-gray-200 p-4 md:col-span-2">
+                    <p class="text-xs font-semibold uppercase text-gray-500">Shop Description</p>
+                    <p class="mt-1 whitespace-pre-wrap text-gray-900">{{ $seller->shop_description ?: 'Not provided' }}</p>
+                </div>
+                <div class="rounded-lg border border-gray-200 p-4 md:col-span-2">
+                    <p class="text-xs font-semibold uppercase text-gray-500 mb-2">Permit Letter</p>
+                    @if($seller->permit_letter_path)
+                        <a href="{{ asset('storage/' . $seller->permit_letter_path) }}" target="_blank" rel="noopener"
+                           class="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium">
+                            <i class="fas fa-file-alt"></i> View Permit Letter
+                        </a>
+                    @else
+                        <p class="text-gray-900">Not provided</p>
+                    @endif
+                </div>
+            </div>
+        </div>
+
         <!-- Recent Products -->
         <div class="mt-6 bg-white rounded-lg shadow-md p-6">
             <h3 class="text-xl font-bold text-gray-900 mb-4">Recent Products</h3>

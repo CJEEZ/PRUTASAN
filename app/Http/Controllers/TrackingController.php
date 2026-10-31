@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
+use App\Services\GeocodingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -11,7 +12,7 @@ class TrackingController extends Controller
     /**
      * Show the tracking page for a specific order.
      */
-    public function show(Order $order)
+    public function show(Order $order, GeocodingService $geocoding)
     {
         // Check if user owns this order or is an admin
         if (Auth::guest() && session('public_tracking_order_id') !== $order->getKey()) {
@@ -22,9 +23,15 @@ class TrackingController extends Controller
             abort(403, 'Unauthorized access to this order.');
         }
 
-        if (Auth::check() && Auth::user()->role !== 'admin' && ! $order->isTrackable()) {
-            return redirect()->route('profile.show')->with('error', 'Tracking is only available after your order has shipped.');
+        if ((! Auth::check() || Auth::user()->role !== 'admin') && ! $order->isTrackable()) {
+            if (Auth::guest()) {
+                return redirect()->route('tracking.search')->with('error', 'Live tracking will be available after the rider shares their location.');
+            }
+
+            return redirect()->route('profile.show')->with('error', 'Live tracking will be available after the rider shares their location.');
         }
+
+        $geocoding->populateOrderCoordinates($order);
 
         // Get shipment data
         $shipment = $order->shipment;
@@ -46,7 +53,7 @@ class TrackingController extends Controller
         ));
 
         // Check if we have location data for map
-        $hasLocation = !empty($order->latitude) && !empty($order->longitude);
+        $hasLocation = $order->latitude !== null && $order->longitude !== null;
         $hasDriverLocation = ($order->driver_latitude !== null && $order->driver_longitude !== null)
             || (bool) $latestDriverLocation;
         $driverLatitude = $order->driver_latitude ?? $latestDriverLocation?->latitude;
@@ -83,8 +90,12 @@ class TrackingController extends Controller
             ->where('postal_code', $validated['postal_code'])
             ->first();
 
-        if (!$order) {
+        if (! $order) {
             return redirect()->back()->with('error', 'Order not found. Please check your order number and postal code.');
+        }
+
+        if (! $order->isTrackable()) {
+            return redirect()->route('tracking.search')->with('error', 'Live tracking will be available after the rider shares their location.');
         }
 
         session(['public_tracking_order_id' => $order->getKey()]);
@@ -95,7 +106,7 @@ class TrackingController extends Controller
     /**
      * API endpoint for AJAX tracking updates
      */
-    public function getTrackingData(Order $order)
+    public function getTrackingData(Order $order, GeocodingService $geocoding)
     {
         // Check if user owns this order or is an admin
         if (Auth::guest() && session('public_tracking_order_id') !== $order->getKey()) {
@@ -106,9 +117,11 @@ class TrackingController extends Controller
             return response()->json(['error' => 'Unauthorized'], 403);
         }
 
-        if (Auth::check() && Auth::user()->role !== 'admin' && ! $order->isTrackable()) {
-            return response()->json(['error' => 'Tracking is only available after your order has shipped.'], 403);
+        if ((! Auth::check() || Auth::user()->role !== 'admin') && ! $order->isTrackable()) {
+            return response()->json(['error' => 'Live tracking will be available after the rider shares their location.'], 403);
         }
+
+        $geocoding->populateOrderCoordinates($order);
 
         $shipment = $order->shipment;
         $latestDriverLocation = $order->trackingHistory()
@@ -139,6 +152,7 @@ class TrackingController extends Controller
             'current_location' => $order->current_location,
             'customer_latitude' => $order->latitude,
             'customer_longitude' => $order->longitude,
+            'driver_updated_at' => $order->driver_location_updated_at?->toIso8601String(),
         ]);
     }
 

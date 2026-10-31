@@ -204,8 +204,14 @@ class CommunicationDashboardTest extends TestCase
         $response->assertRedirect();
         $this->assertDatabaseHas('inquiries', [
             'user_id' => $sender->id,
-            'email' => $recipient->email,
+            'email' => $sender->email,
             'target_role' => 'seller',
+            'message' => 'Hello seller, can you confirm my order?',
+        ]);
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $recipient->id,
+            'type' => 'message',
+            'title' => 'New message from ' . $sender->name,
             'message' => 'Hello seller, can you confirm my order?',
         ]);
     }

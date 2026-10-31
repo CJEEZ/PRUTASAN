@@ -79,7 +79,7 @@
                 'name' => $peer->name ?: 'Support team',
                 'email' => $peer->email ?: 'support@fruitexpress.com',
                 'role' => $peer->role ?: ucfirst($conversation->target_role ?: 'Support'),
-                'status' => 'active',
+                'status' => $peer instanceof \App\Models\User && $peer->isOnline() ? 'online' : 'offline',
                 'away_minutes' => $peer instanceof \App\Models\User ? $peer->awayMinutes() : null,
                 'badge' => '',
                 'profile_photo' => $peer?->profile_photo_url ?: null,
@@ -130,7 +130,7 @@
             'name' => $profileUser->name,
             'email' => $profileUser->email,
             'role' => ucfirst($profileUser->role ?? 'member'),
-            'status' => 'active',
+            'status' => $profileUser->isOnline() ? 'online' : 'offline',
             'away_minutes' => $profileUser->awayMinutes(),
             'badge' => '',
             'profile_photo' => $profileUser->profile_photo_url ?: null,
@@ -149,7 +149,7 @@
         'name' => 'Support team',
         'email' => 'support@fruitexpress.com',
         'role' => 'admin',
-        'status' => 'active',
+        'status' => 'offline',
         'away_minutes' => null,
         'badge' => '',
         'profile_photo' => null,
@@ -195,7 +195,7 @@
             <div class="space-y-2 p-3">
                 @if(count($contacts) > 0)
                     @foreach($contacts as $contact)
-                        <button type="button" data-contact-item data-user-id="{{ $contact['user_id'] ?? '' }}" data-name="{{ $contact['name'] }}" data-email="{{ $contact['email'] ?? '' }}" data-role="{{ $contact['role'] ?? 'Support' }}" data-presence="{{ $contact['status'] ?? 'active' }}" data-away-minutes="{{ $contact['away_minutes'] ?? '' }}" data-score="{{ $contact['score'] ?? 0 }}" data-avatar-image="{{ $contact['profile_photo'] ?? '' }}" data-thread-messages='{{ json_encode($contact['messages'] ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}' class="{{ $loop->first ? 'bg-white shadow-sm ring-1 ring-emerald-100' : 'bg-transparent hover:bg-white/80' }} flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition">
+                        <button type="button" data-contact-item data-user-id="{{ $contact['user_id'] ?? '' }}" data-name="{{ $contact['name'] }}" data-email="{{ $contact['email'] ?? '' }}" data-role="{{ $contact['role'] ?? 'Support' }}" data-presence="{{ $contact['status'] ?? 'offline' }}" data-away-minutes="{{ $contact['away_minutes'] ?? '' }}" data-score="{{ $contact['score'] ?? 0 }}" data-avatar-image="{{ $contact['profile_photo'] ?? '' }}" data-thread-messages='{{ json_encode($contact['messages'] ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}' class="{{ $loop->first ? 'bg-white shadow-sm ring-1 ring-emerald-100' : 'bg-transparent hover:bg-white/80' }} flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition">
                             <div class="relative">
                                 @if(!empty($contact['profile_photo']))
                                     <img src="{{ $contact['profile_photo'] }}" alt="{{ $contact['name'] }}" class="h-11 w-11 rounded-full object-cover">
@@ -204,7 +204,7 @@
                                         {{ $contact['avatar'] }}
                                     </div>
                                 @endif
-                                <span class="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white bg-emerald-500"></span>
+                                <span class="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white {{ ($contact['status'] ?? 'offline') === 'online' ? 'bg-emerald-500' : 'bg-black' }}"></span>
                             </div>
                             <div class="min-w-0 flex-1">
                                 <div class="flex items-center justify-between gap-2">
@@ -242,7 +242,7 @@
                     </div>
                     <div>
                         <h4 id="admin-profile-name" data-testid="admin-profile-name" class="font-semibold text-slate-900">{{ $activeContact['name'] }}</h4>
-                        <p data-profile-status class="text-xs text-slate-500">{{ $activeContact['role'] }} • Active • {{ ($activeContact['away_minutes'] ?? 0) >= 1440 ? floor(($activeContact['away_minutes'] ?? 0) / 1440) . ' days' : max(0, (int) ($activeContact['away_minutes'] ?? 0)) . ' min' }}</p>
+                        <p data-profile-status class="text-xs text-slate-500">{{ $activeContact['role'] }} • {{ ($activeContact['status'] ?? 'offline') === 'online' ? 'Online now' : (($activeContact['away_minutes'] ?? 0) >= 1440 ? 'Away for ' . floor(($activeContact['away_minutes'] ?? 0) / 1440) . ' days' : (($activeContact['away_minutes'] ?? null) !== null ? 'Away for ' . max(0, (int) ($activeContact['away_minutes'] ?? 0)) . ' min' : 'Offline')) }}</p>
                     </div>
                 </div>
                 <div class="flex items-center gap-2 text-slate-500">
@@ -461,7 +461,10 @@
                 nameEl.textContent = name;
             }
             if (subtitleEl) {
-                subtitleEl.textContent = role + ' • Active • ' + formatActiveDuration(awayMinutes);
+                const presenceLabel = presence === 'online'
+                    ? 'Online now'
+                    : (awayMinutes ? 'Away for ' + formatActiveDuration(awayMinutes) : 'Offline');
+                subtitleEl.textContent = role + ' • ' + presenceLabel;
             }
             if (avatarEl) {
                 if (avatarImage) {
@@ -479,15 +482,20 @@
                 .then(function (response) { return response.ok ? response.json() : null; })
                 .then(function (presence) {
                     if (!presence) return;
-                    item.dataset.presence = 'active';
+                    item.dataset.presence = presence.status;
                     item.dataset.awayMinutes = presence.away_minutes || '';
                     const dot = item.querySelector('span.absolute');
                     if (dot) {
-                        dot.classList.remove('bg-amber-400');
-                        dot.classList.add('bg-emerald-500');
+                        dot.classList.toggle('bg-emerald-500', presence.status === 'online');
+                        dot.classList.toggle('bg-black', presence.status !== 'online');
                     }
                     const status = document.querySelector('[data-profile-status]');
-                    if (status && item.classList.contains('ring-1')) status.textContent = item.dataset.role + ' • Active • ' + formatActiveDuration(presence.away_minutes);
+                    if (status && item.classList.contains('ring-1')) {
+                        const presenceLabel = presence.status === 'online'
+                            ? 'Online now'
+                            : (presence.away_minutes ? 'Away for ' + formatActiveDuration(presence.away_minutes) : 'Offline');
+                        status.textContent = item.dataset.role + ' • ' + presenceLabel;
+                    }
                 }).catch(function () {});
         };
 
@@ -531,7 +539,7 @@
             newItem.dataset.avatarImage = avatarImage;
             newItem.dataset.threadMessages = '[]';
             newItem.className = 'flex w-full items-center gap-3 rounded-2xl bg-white px-3 py-3 text-left shadow-sm ring-1 ring-emerald-100 transition';
-            newItem.innerHTML = '<div class="relative">' + (avatarImage ? '<img src="' + avatarImage + '" alt="' + name + '" class="h-11 w-11 rounded-full object-cover">' : '<div class="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-emerald-600 to-green-500 text-xs font-bold text-white">' + avatar + '</div>') + '<span class="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white bg-emerald-500"></span></div><div class="min-w-0 flex-1"><div class="flex items-center justify-between gap-2"><p class="truncate text-sm font-semibold text-slate-800">' + name + '</p></div><p class="truncate text-xs text-slate-500">' + role + '</p></div>';
+            newItem.innerHTML = '<div class="relative">' + (avatarImage ? '<img src="' + avatarImage + '" alt="' + name + '" class="h-11 w-11 rounded-full object-cover">' : '<div class="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-emerald-600 to-green-500 text-xs font-bold text-white">' + avatar + '</div>') + '<span class="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white bg-black"></span></div><div class="min-w-0 flex-1"><div class="flex items-center justify-between gap-2"><p class="truncate text-sm font-semibold text-slate-800">' + name + '</p></div><p class="truncate text-xs text-slate-500">' + role + '</p></div>';
 
             newItem.addEventListener('click', function () {
                 setRecipient(this);

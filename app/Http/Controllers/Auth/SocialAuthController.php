@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Laravel\Socialite\Facades\Socialite;
 
 class SocialAuthController extends Controller
@@ -14,6 +15,10 @@ class SocialAuthController extends Controller
      */
     public function redirectToGoogle()
     {
+        if (! filled(config('services.google.client_id')) || ! filled(config('services.google.client_secret'))) {
+            return redirect()->route('login')->with('error', 'Google login is not configured yet.');
+        }
+
         // preserve optional role (e.g., ?role=seller) so we can assign it after callback
         $role = request()->query('role');
         if ($role) {
@@ -31,7 +36,8 @@ class SocialAuthController extends Controller
             $user = Socialite::driver('google')->user();
             return $this->handleSocialLogin($user, 'google');
         } catch (\Exception $e) {
-            return redirect()->route('login')->with('error', 'Unable to login with Google.');
+            Log::error('Google OAuth callback failed', ['message' => $e->getMessage()]);
+            return redirect()->route('login')->with('error', 'Unable to login with Google. Please try again or use a password login.');
         }
     }
 
@@ -40,6 +46,10 @@ class SocialAuthController extends Controller
      */
     public function redirectToFacebook()
     {
+        if (! filled(config('services.facebook.client_id')) || ! filled(config('services.facebook.client_secret'))) {
+            return redirect()->route('login')->with('error', 'Facebook login is not configured yet.');
+        }
+
         // preserve optional role (e.g., ?role=seller) so we can assign it after callback
         $role = request()->query('role');
         if ($role) {

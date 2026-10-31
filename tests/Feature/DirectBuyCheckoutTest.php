@@ -55,4 +55,48 @@ class DirectBuyCheckoutTest extends TestCase
         $this->assertSame([ $product->id => 3 ], Session::get('shopping_cart'));
         $this->assertFalse(Session::has('direct_buy_product_id'));
     }
+
+    public function test_cod_checkout_creates_order(): void
+    {
+        $user = User::create([
+            'name' => 'COD Customer',
+            'email' => 'cod@example.com',
+            'password' => bcrypt('password123'),
+            'role' => 'customer',
+        ]);
+        $category = Category::create(['name' => 'Vegetables', 'slug' => 'vegetables-cod']);
+        $product = Product::create([
+            'name' => 'Cabbage',
+            'price' => 50,
+            'stock' => 5,
+            'description' => 'Fresh cabbage',
+            'category_id' => $category->id,
+        ]);
+
+        Session::put('shopping_cart', [$product->id => 2]);
+
+        $response = $this->actingAs($user)->post(route('checkout.process'), [
+            'name' => 'COD Customer',
+            'phone' => '09123456789',
+            'address' => '123 Main Street',
+            'barangay' => 'Poblacion',
+            'city' => 'Cebu City',
+            'province' => 'Cebu',
+            'postal_code' => '6000',
+            'payment_method' => 'cod',
+        ]);
+
+        $response->assertRedirect(route('profile.show'));
+        $response->assertSessionHas('success');
+        $this->assertDatabaseHas('orders', [
+            'user_id' => $user->id,
+            'payment_method' => 'cod',
+            'total' => 150,
+        ]);
+        $this->assertDatabaseHas('order_items', [
+            'product_id' => $product->id,
+            'quantity' => 2,
+        ]);
+        $this->assertSame(3, $product->fresh()->stock);
+    }
 }

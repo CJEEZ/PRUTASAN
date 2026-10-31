@@ -60,15 +60,28 @@
                     @endif
                 </div>
                 <div id="liveTrackingMap" class="w-full h-96 rounded-lg border border-gray-200"></div>
+                @unless($hasLocation)
+                    <p class="mt-2 text-sm text-amber-700">The delivery destination has not been mapped yet. The rider's shared location will still be shown.</p>
+                @endunless
+
+                <div class="mt-4 flex flex-wrap items-center gap-3">
+                    <a
+                        id="deliveryDirectionsLink"
+                        href="https://www.google.com/maps/dir/?api=1&destination={{ rawurlencode($hasLocation ? $order->latitude . ',' . $order->longitude : $fullAddress) }}&travelmode=driving"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 font-semibold text-white transition hover:bg-emerald-800"
+                    >
+                        <i class="fas fa-diamond-turn-right"></i>
+                        Get delivery directions
+                    </a>
+                    <span class="text-sm text-gray-600">Opens turn-by-turn directions to the customer's delivery address in Google Maps.</span>
+                </div>
 
                 <div class="mt-3 text-sm text-gray-600 flex items-center gap-4">
                     <div class="inline-flex items-center px-3 py-1 bg-gray-50 border border-gray-200 rounded">
                         <strong class="mr-2">Map:</strong>
-                        @if(!empty(env('GOOGLE_MAPS_API_KEY')))
-                            <span class="text-green-700">Google Maps (API key present)</span>
-                        @else
-                            <span class="text-yellow-700">Leaflet fallback (no Google Maps key)</span>
-                        @endif
+                        <span class="text-green-700">{{ config('services.mapbox.public_access_token') ? 'Mapbox' : 'OpenStreetMap' }}</span>
                     </div>
 
                     <div class="inline-flex items-center px-3 py-1 bg-gray-50 border border-gray-200 rounded">
@@ -214,13 +227,6 @@
                     </div>
                 </div>
 
-                <!-- Map (if location available or address can be geocoded) -->
-                @if($hasLocation || $hasDriverLocation || !empty($fullAddress))
-                    <div class="bg-white rounded-lg shadow-sm border border-gray-100 p-6">
-                        <h3 class="text-xl font-bold text-gray-900 mb-4">Delivery Location</h3>
-                        <div id="trackingMap" class="w-full h-96 rounded-lg border border-gray-200"></div>
-                    </div>
-                @endif
             </div>
 
             <!-- Sidebar -->
@@ -340,9 +346,8 @@
     </div>
 </div>
 
-<!-- Leaflet (fallback) CSS & JS - used only when Google Maps is unavailable -->
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/leaflet.min.css" />
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/leaflet.min.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
 <script>
     let liveMap = null;
@@ -360,42 +365,71 @@
     let L_customerMarker = null;
     let L_destinationMarker = null;
     let L_liveRoute = null;
+    let L_trackingLine = null;
     const fallbackOrderAddress = @json($fullAddress ?? '');
-    const defaultMapCenter = {
-        lat: parseFloat('{{ $order->latitude ?? 14.5995 }}'),
-        lng: parseFloat('{{ $order->longitude ?? 120.9842 }}'),
+    const mapboxPublicToken = @json(config('services.mapbox.public_access_token'));
+    const storedDestination = {
+        lat: @json($order->latitude),
+        lng: @json($order->longitude),
     };
+    const storedRiderLocation = {
+        lat: @json($driverLatitude),
+        lng: @json($driverLongitude),
+    };
+    const riderVehicleSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="42" height="42" viewBox="0 0 42 42"><circle cx="21" cy="21" r="19" fill="#047857" stroke="#ffffff" stroke-width="3"/><path d="M10 15.5h14a2 2 0 0 1 2 2v2h3.2a2 2 0 0 1 1.6.8l2.4 3.2c.3.4.5.9.5 1.4v3.6a1.5 1.5 0 0 1-1.5 1.5H31a4 4 0 0 1-7.8 0h-4.4a4 4 0 0 1-7.8 0H10a1.5 1.5 0 0 1-1.5-1.5V17a1.5 1.5 0 0 1 1.5-1.5Zm16 6v3h5.2l-1.8-2.4a1.5 1.5 0 0 0-1.2-.6H26Z" fill="#ffffff"/><circle cx="15" cy="30" r="2" fill="#064e3b"/><circle cx="27" cy="30" r="2" fill="#064e3b"/></svg>';
+
+    function createLeafletRiderIcon() {
+        return L.divIcon({
+            className: '',
+            html: riderVehicleSvg,
+            iconSize: [42, 42],
+            iconAnchor: [21, 21],
+        });
+    }
 
     function resolveMapCenter(callback) {
-        const hasStoredCoordinates = '{{ $order->latitude ?? null }}' !== 'null' && '{{ $order->longitude ?? null }}' !== 'null';
-
-        if (hasStoredCoordinates) {
+        if (storedDestination.lat !== null && storedDestination.lng !== null
+            && Number.isFinite(Number(storedDestination.lat))
+            && Number.isFinite(Number(storedDestination.lng))
+            && Math.abs(Number(storedDestination.lat)) <= 90
+            && Math.abs(Number(storedDestination.lng)) <= 180) {
             callback({
-                lat: parseFloat('{{ $order->latitude ?? 14.5995 }}'),
-                lng: parseFloat('{{ $order->longitude ?? 120.9842 }}'),
+                lat: Number(storedDestination.lat),
+                lng: Number(storedDestination.lng),
             });
             return;
         }
 
-        if (!fallbackOrderAddress) {
-            callback(defaultMapCenter);
+        if (storedRiderLocation.lat !== null && storedRiderLocation.lng !== null
+            && Number.isFinite(Number(storedRiderLocation.lat))
+            && Number.isFinite(Number(storedRiderLocation.lng))
+            && Math.abs(Number(storedRiderLocation.lat)) <= 90
+            && Math.abs(Number(storedRiderLocation.lng)) <= 180) {
+            callback({
+                lat: Number(storedRiderLocation.lat),
+                lng: Number(storedRiderLocation.lng),
+            });
             return;
         }
 
-        fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(fallbackOrderAddress)}`)
-            .then(response => response.json())
-            .then(results => {
-                if (results && results.length > 0) {
-                    callback({
-                        lat: parseFloat(results[0].lat),
-                        lng: parseFloat(results[0].lon),
-                    });
-                    return;
-                }
+        callback(null);
+    }
 
-                callback(defaultMapCenter);
-            })
-            .catch(() => callback(defaultMapCenter));
+    function updateDeliveryDirectionsOrigin(position) {
+        const directionsLink = document.getElementById('deliveryDirectionsLink');
+        if (!directionsLink) return;
+
+        try {
+            const directionsUrl = new URL(directionsLink.href);
+            if (position && Number.isFinite(Number(position.lat)) && Number.isFinite(Number(position.lng))) {
+                directionsUrl.searchParams.set('origin', Number(position.lat) + ',' + Number(position.lng));
+            } else {
+                directionsUrl.searchParams.delete('origin');
+            }
+            directionsLink.href = directionsUrl.toString();
+        } catch (error) {
+            console.warn('Unable to update delivery directions link:', error);
+        }
     }
 
     function copyToClipboard(text) {
@@ -405,21 +439,23 @@
     }
 
     function createMarker(position, map, title, iconUrl) {
+        const isRiderMarker = title === 'Driver Location';
         return new google.maps.Marker({
             position,
             map,
             title,
             icon: {
-                url: iconUrl,
-                scaledSize: new google.maps.Size(32, 32),
+                url: isRiderMarker ? 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(riderVehicleSvg) : iconUrl,
+                scaledSize: new google.maps.Size(isRiderMarker ? 42 : 32, isRiderMarker ? 42 : 32),
+                ...(isRiderMarker ? { anchor: new google.maps.Point(21, 21) } : {}),
             },
         });
     }
 
     function getDestinationPosition() {
         return {
-            lat: parseFloat('{{ $order->latitude ?? 14.5995 }}'),
-            lng: parseFloat('{{ $order->longitude ?? 120.9842 }}'),
+            lat: Number(storedDestination.lat),
+            lng: Number(storedDestination.lng),
         };
     }
 
@@ -466,6 +502,11 @@
         if (!liveMapElement || !window.google || !window.google.maps) return;
 
         resolveMapCenter((center) => {
+            if (!center) {
+                liveMapElement.textContent = 'Destination coordinates are unavailable. Please check the delivery address.';
+                return;
+            }
+
             liveMap = new google.maps.Map(liveMapElement, {
                 center,
                 zoom: 14,
@@ -483,7 +524,7 @@
             );
 
             new google.maps.InfoWindow({
-                content: '<strong>Delivery Destination</strong><br>{{ $fullAddress }}'
+                content: '<strong>Delivery Destination</strong><br>' + @json($fullAddress)
             }).open(liveMap, destinationMarker);
 
             @if($hasLocation)
@@ -495,7 +536,7 @@
                 );
 
                 new google.maps.InfoWindow({
-                    content: '<strong>Delivery Address</strong><br>{{ $fullAddress }}'
+                    content: '<strong>Delivery Address</strong><br>' + @json($fullAddress)
                 }).open(liveMap, customerMarker);
             @endif
 
@@ -541,6 +582,11 @@
         if (!trackingMapElement || !window.google || !window.google.maps) return;
 
         resolveMapCenter((center) => {
+            if (!center) {
+                trackingMapElement.textContent = 'Destination coordinates are unavailable. Please check the delivery address.';
+                return;
+            }
+
             staticMap = new google.maps.Map(trackingMapElement, {
                 center,
                 zoom: 13,
@@ -550,7 +596,7 @@
             });
 
             const destinationPosition = getDestinationPosition();
-            destinationMarker = createMarker(
+            const staticDestinationMarker = createMarker(
                 destinationPosition,
                 staticMap,
                 'Delivery Destination',
@@ -558,12 +604,14 @@
             );
 
             new google.maps.InfoWindow({
-                content: '<strong>Delivery Destination</strong><br>{{ $fullAddress }}'
-            }).open(staticMap, destinationMarker);
+                content: '<strong>Delivery Destination</strong><br>' + @json($fullAddress)
+            }).open(staticMap, staticDestinationMarker);
 
+            let staticCustomerMarker = null;
+            let staticDriverMarker = null;
             if ({{ $hasLocation ? 'true' : 'false' }}) {
-                customerMarker = createMarker(
-                    { lat: parseFloat('{{ $order->latitude ?? 14.5995 }}'), lng: parseFloat('{{ $order->longitude ?? 120.9842 }}') },
+                staticCustomerMarker = createMarker(
+                    { lat: parseFloat('{{ $order->latitude }}'), lng: parseFloat('{{ $order->longitude }}') },
                     staticMap,
                     'Delivery Address',
                     'https://maps.google.com/mapfiles/ms/icons/blue-dot.png'
@@ -571,7 +619,7 @@
             }
 
             @if($hasDriverLocation && in_array($order->status, ['shipped', 'in_transit', 'out_for_delivery']))
-                driverMarker = createMarker(
+                staticDriverMarker = createMarker(
                     { lat: parseFloat('{{ $driverLatitude }}'), lng: parseFloat('{{ $driverLongitude }}') },
                     staticMap,
                     'Driver Location',
@@ -579,8 +627,8 @@
                 );
             @endif
 
-            staticRoutePath = updateRoutePath(staticMap, staticRoutePath, driverMarker, destinationMarker);
-            fitMapToMarkers(staticMap, [customerMarker, driverMarker, destinationMarker]);
+            staticRoutePath = updateRoutePath(staticMap, staticRoutePath, staticDriverMarker, staticDestinationMarker);
+            fitMapToMarkers(staticMap, [staticCustomerMarker, staticDriverMarker, staticDestinationMarker]);
         });
     }
 
@@ -588,160 +636,22 @@
         fetch('{{ route("tracking.getTrackingData", $order) }}')
             .then(response => response.json())
             .then(data => {
-                if (data.driver_latitude && data.driver_longitude) {
-                    const newPosition = { lat: parseFloat(data.driver_latitude), lng: parseFloat(data.driver_longitude) };
+                if (data.driver_latitude !== null && data.driver_latitude !== ''
+                    && data.driver_longitude !== null && data.driver_longitude !== '') {
+                    const newPosition = {
+                        lat: Number(data.driver_latitude),
+                        lng: Number(data.driver_longitude),
+                    };
+                    if (!Number.isFinite(newPosition.lat) || !Number.isFinite(newPosition.lng)) return;
+                    storedRiderLocation.lat = newPosition.lat;
+                    storedRiderLocation.lng = newPosition.lng;
+                    updateDeliveryDirectionsOrigin(newPosition);
 
-                    if (liveMap) {
-                        updateDriverMarker(newPosition);
-                        liveRoutePath = updateRoutePath(liveMap, liveRoutePath, driverMarker, destinationMarker);
+                    if (!L_liveMap) {
+                        initLeafletFallback();
                     }
-
                     if (typeof L !== 'undefined' && L_liveMap) {
-                        try {
-                            updateLeafletDriverMarker(newPosition);
-                        } catch (error) {
-                            console.warn('Leaflet live update failed', error);
-                        }
-                    }
-                }
-
-                if (data.status) {
-                    console.log('Order status:', data.status);
-                }
-            })
-            .catch(error => console.log('Error fetching tracking data:', error));
-    }
-
-        const destinationPosition = getDestinationPosition();
-        destinationMarker = createMarker(
-            destinationPosition,
-            liveMap,
-            'Delivery Destination',
-            'https://maps.google.com/mapfiles/ms/icons/green-dot.png'
-        );
-
-        new google.maps.InfoWindow({
-            content: '<strong>Delivery Destination</strong><br>{{ $fullAddress }}'
-        }).open(liveMap, destinationMarker);
-
-        @if($hasLocation)
-            customerMarker = createMarker(
-                { lat: parseFloat('{{ $order->latitude }}'), lng: parseFloat('{{ $order->longitude }}') },
-                liveMap,
-                'Delivery Address',
-                'https://maps.google.com/mapfiles/ms/icons/blue-dot.png'
-            );
-
-            new google.maps.InfoWindow({
-                content: '<strong>Delivery Address</strong><br>{{ $fullAddress }}'
-            }).open(liveMap, customerMarker);
-        @endif
-
-        @if($hasDriverLocation)
-            driverMarker = createMarker(
-                { lat: parseFloat('{{ $driverLatitude }}'), lng: parseFloat('{{ $driverLongitude }}') },
-                liveMap,
-                'Driver Location',
-                'https://maps.google.com/mapfiles/ms/icons/red-dot.png'
-            );
-
-            new google.maps.InfoWindow({
-                content: '<strong>Driver Location</strong><br>On the way to you'
-            }).open(liveMap, driverMarker);
-        @endif
-
-        liveRoutePath = updateRoutePath(liveMap, liveRoutePath, driverMarker, destinationMarker);
-        fitMapToMarkers(liveMap, [customerMarker, driverMarker, destinationMarker]);
-
-        // Initialize Directions service and renderer for driving route + ETA
-        if (window.google && window.google.maps) {
-            try {
-                directionsService = new google.maps.DirectionsService();
-                directionsRenderer = new google.maps.DirectionsRenderer({
-                    suppressMarkers: true,
-                    polylineOptions: { strokeColor: '#2563eb', strokeWeight: 5, strokeOpacity: 0.9 },
-                });
-                directionsRenderer.setMap(liveMap);
-
-                // If we have a driver position, request initial route
-                if (driverMarker && destinationMarker) {
-                    requestRoute(driverMarker.getPosition(), destinationMarker.getPosition());
-                }
-            } catch (e) {
-                console.warn('DirectionsService init failed', e);
-            }
-        }
-    }
-
-    function initializeStaticTrackingMap() {
-        const trackingMapElement = document.getElementById('trackingMap');
-        if (!trackingMapElement || !window.google || !window.google.maps) return;
-
-        const center = {
-            lat: parseFloat('{{ $order->latitude ?? 14.5995 }}'),
-            lng: parseFloat('{{ $order->longitude ?? 120.9842 }}'),
-        };
-
-        staticMap = new google.maps.Map(trackingMapElement, {
-            center,
-            zoom: 13,
-            mapTypeControl: false,
-            streetViewControl: false,
-            fullscreenControl: false,
-        });
-
-        const destinationPosition = getDestinationPosition();
-        destinationMarker = createMarker(
-            destinationPosition,
-            staticMap,
-            'Delivery Destination',
-            'https://maps.google.com/mapfiles/ms/icons/green-dot.png'
-        );
-
-        new google.maps.InfoWindow({
-            content: '<strong>Delivery Destination</strong><br>{{ $fullAddress }}'
-        }).open(staticMap, destinationMarker);
-
-        if ({{ $hasLocation ? 'true' : 'false' }}) {
-            customerMarker = createMarker(
-                { lat: parseFloat('{{ $order->latitude ?? 14.5995 }}'), lng: parseFloat('{{ $order->longitude ?? 120.9842 }}') },
-                staticMap,
-                'Delivery Address',
-                'https://maps.google.com/mapfiles/ms/icons/blue-dot.png'
-            );
-        }
-
-        @if($hasDriverLocation && in_array($order->status, ['shipped', 'in_transit', 'out_for_delivery']))
-            driverMarker = createMarker(
-                { lat: parseFloat('{{ $driverLatitude }}'), lng: parseFloat('{{ $driverLongitude }}') },
-                staticMap,
-                'Driver Location',
-                'https://maps.google.com/mapfiles/ms/icons/red-dot.png'
-            );
-        @endif
-
-        staticRoutePath = updateRoutePath(staticMap, staticRoutePath, driverMarker, destinationMarker);
-        fitMapToMarkers(staticMap, [customerMarker, driverMarker, destinationMarker]);
-    }
-
-    function updateLiveTrackingLocation() {
-        fetch('{{ route("tracking.getTrackingData", $order) }}')
-            .then(response => response.json())
-            .then(data => {
-                if (data.driver_latitude && data.driver_longitude) {
-                    const newPosition = { lat: parseFloat(data.driver_latitude), lng: parseFloat(data.driver_longitude) };
-
-                    if (liveMap) {
-                        updateDriverMarker(newPosition);
-                        liveRoutePath = updateRoutePath(liveMap, liveRoutePath, driverMarker, destinationMarker);
-                    }
-
-                    if (typeof L !== 'undefined' && L_liveMap) {
-                        try {
-                            updateLeafletDriverMarker(newPosition);
-                        } catch (error) {
-                            console.warn('Leaflet live update failed', error);
-                        }
+                        updateLeafletDriverMarker(newPosition);
                     }
                 }
 
@@ -772,22 +682,31 @@
     }
 
     function handleBroadcastLocationUpdate(payload) {
-        if (!payload || !payload.driver_latitude || !payload.driver_longitude) {
+        if (!payload || payload.driver_latitude === null || payload.driver_latitude === ''
+            || payload.driver_longitude === null || payload.driver_longitude === '') {
             return;
         }
 
-        updateDriverMarker({
-            lat: parseFloat(payload.driver_latitude),
-            lng: parseFloat(payload.driver_longitude),
-        });
+        const position = {
+            lat: Number(payload.driver_latitude),
+            lng: Number(payload.driver_longitude),
+        };
+        if (!Number.isFinite(position.lat) || !Number.isFinite(position.lng)) return;
 
-        // Also update Leaflet fallback markers/routes when active
-        if (typeof updateLeafletDriverMarker === 'function' && typeof L !== 'undefined' && L_liveMap) {
-            try {
-                updateLeafletDriverMarker({ lat: parseFloat(payload.driver_latitude), lng: parseFloat(payload.driver_longitude) });
-            } catch (e) {
-                console.warn('Leaflet update failed', e);
-            }
+        storedRiderLocation.lat = position.lat;
+        storedRiderLocation.lng = position.lng;
+        updateDeliveryDirectionsOrigin(position);
+
+        if (!L_liveMap) {
+            initLeafletFallback();
+        }
+        if (typeof L !== 'undefined' && L_liveMap) {
+            updateLeafletDriverMarker(position);
+        }
+
+        const freshness = document.getElementById('driverLocationFreshness');
+        if (freshness && payload.driver_location_updated_at) {
+            freshness.textContent = 'Last GPS update: ' + new Date(payload.driver_location_updated_at).toLocaleTimeString();
         }
     }
 
@@ -847,28 +766,21 @@
         }
     }
 
+    let trackingPoll = null;
     window.initOrderTrackingMap = function() {
-        initializeLiveTrackingMap();
-        initializeStaticTrackingMap();
+        initLeafletFallback();
         subscribeToRiderLocationUpdates();
+        if (storedRiderLocation.lat !== null && storedRiderLocation.lng !== null) {
+            updateDeliveryDirectionsOrigin(storedRiderLocation);
+        }
+        updateLiveTrackingLocation();
 
-        const isToReceive = '{{ $order->status }}' === 'to_receive';
-        const updateInterval = isToReceive ? 5000 : 30000;
-
-        setInterval(updateLiveTrackingLocation, updateInterval);
-        setTimeout(updateLiveTrackingLocation, 1000);
-        // If we already have driver coordinates, immediately ensure marker + route are visible
-        @if($hasDriverLocation)
-            setTimeout(function() {
-                try {
-                    const pos = { lat: parseFloat('{{ $driverLatitude }}'), lng: parseFloat('{{ $driverLongitude }}') };
-                    if (typeof updateDriverMarker === 'function') updateDriverMarker(pos);
-                    if (typeof updateLeafletDriverMarker === 'function' && typeof L !== 'undefined') {
-                        try { updateLeafletDriverMarker(pos); } catch (e) { /* ignore */ }
-                    }
-                } catch (e) { console.warn('Initial marker update failed', e); }
-            }, 600);
-        @endif
+        if (!trackingPoll) {
+            trackingPoll = setInterval(
+                updateLiveTrackingLocation,
+                ['in_transit', 'out_for_delivery', 'to_receive'].includes('{{ $order->status }}') ? 5000 : 15000
+            );
+        }
     };
 
     // Request a driving route from origin to destination and display ETA/distance
@@ -906,99 +818,95 @@
     }
 </script>
 <script>
-    // Show a visible banner when Google Maps fails to authenticate or load
-    function showMapError(message) {
-        const existing = document.getElementById('map-error-banner');
-        if (existing) {
-            existing.textContent = message;
-            return;
-        }
-        const banner = document.createElement('div');
-        banner.id = 'map-error-banner';
-        banner.className = 'fixed bottom-6 right-6 z-50 p-3 bg-red-50 text-red-800 border border-red-200 rounded shadow';
-        banner.textContent = message;
-        document.body.appendChild(banner);
-    }
-
-    // Called by Google Maps when auth fails
-    window.gm_authFailure = function() {
-        showMapError('Google Maps authentication failed. Switching to fallback map.');
-        // initialize Leaflet fallback
-        try { initLeafletFallback(); } catch (e) { console.error('Leaflet fallback failed', e); }
-    };
-
-    // If maps library doesn't load within X seconds, show a helpful message
-    (function waitForMaps() {
-        const googleMapsRequested = {{ preg_match('/^AIza[0-9A-Za-z_-]{20,}$/', (string) env('GOOGLE_MAPS_API_KEY')) ? 'true' : 'false' }};
-        if (!googleMapsRequested) return;
-
-        const checkAfter = 8000; // ms
-        setTimeout(() => {
-            if (!window.google || !window.google.maps || typeof initOrderTrackingMap !== 'function') {
-                showMapError('Google Maps did not load. Switching to fallback map.');
-                try { initLeafletFallback(); } catch (e) { console.error('Leaflet fallback failed', e); }
-            }
-        }, checkAfter);
-    })();
-</script>
-@if(preg_match('/^AIza[0-9A-Za-z_-]{20,}$/', (string) env('GOOGLE_MAPS_API_KEY')))
-    <script async defer src="https://maps.googleapis.com/maps/api/js?key={{ env('GOOGLE_MAPS_API_KEY') }}&callback=initOrderTrackingMap"></script>
-@else
-    <script>
-        // No Google Maps API key present — initialize Leaflet fallback immediately
-        document.addEventListener('DOMContentLoaded', function() {
-            try { initLeafletFallback(); } catch (e) { console.error('Leaflet init failed', e); }
-        });
-    </script>
-@endif
-
-<script>
-    // Initialize a basic Leaflet fallback for both map containers
     function initLeafletFallback() {
         const liveEl = document.getElementById('liveTrackingMap');
-        if (liveEl && typeof L !== 'undefined' && !L_liveMap) {
-            resolveMapCenter((center) => {
-                L_liveMap = L.map('liveTrackingMap').setView([center.lat, center.lng], 13);
-                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(L_liveMap);
-
-                @if($hasLocation)
-                    L_customerMarker = L.marker([{{ $order->latitude }}, {{ $order->longitude }}]).addTo(L_liveMap).bindPopup('{{ $fullAddress }}');
-                @else
-                    if (fallbackOrderAddress) {
-                        L_customerMarker = L.marker([center.lat, center.lng]).addTo(L_liveMap).bindPopup(fallbackOrderAddress);
-                    }
-                @endif
-
-                @if($hasDriverLocation)
-                    L_driverMarker = L.marker([{{ $order->driver_latitude }}, {{ $order->driver_longitude }}], { icon: L.icon({ iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png', iconSize: [25,41], iconAnchor: [12,41] }) }).addTo(L_liveMap).bindPopup('Driver Location');
-                @endif
-
-                L_destinationMarker = L.marker([center.lat, center.lng], { icon: L.icon({ iconUrl: 'https://maps.google.com/mapfiles/ms/icons/green-dot.png' }) }).addTo(L_liveMap).bindPopup('Delivery Destination');
-
-                if (L_customerMarker || L_driverMarker || L_destinationMarker) {
-                    const group = new L.featureGroup([L_customerMarker, L_driverMarker, L_destinationMarker].filter(Boolean));
-                    L_liveMap.fitBounds(group.getBounds().pad(0.12));
-                    if (L_driverMarker && L_destinationMarker) {
-                        try { requestLeafletRoute(L_driverMarker.getLatLng(), L_destinationMarker.getLatLng()); } catch (e) { console.warn('OSRM initial request failed', e); }
-                    }
-                }
-            });
+        if (!liveEl || L_liveMap) return;
+        if (typeof L === 'undefined') {
+            liveEl.textContent = 'The map could not be loaded. Please refresh the page and try again.';
+            return;
         }
 
-        const staticEl = document.getElementById('trackingMap');
-        if (staticEl && typeof L !== 'undefined' && !staticEl.dataset.leafletReady) {
-            resolveMapCenter((center) => {
-                const staticMap = L.map('trackingMap').setView([center.lat, center.lng], 13);
-                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(staticMap);
-                L.marker([center.lat, center.lng]).addTo(staticMap).bindPopup(fallbackOrderAddress || 'Delivery Address');
+        resolveMapCenter((center) => {
+            const mapCenter = center || { lat: 12.8797, lng: 121.7740 };
 
-                @if($hasDriverLocation && in_array($order->status, ['shipped', 'in_transit', 'out_for_delivery']))
-                    L.marker([{{ $order->driver_latitude }}, {{ $order->driver_longitude }}]).addTo(staticMap).bindPopup('Driver Location');
-                @endif
+            L_liveMap = L.map(liveEl).setView([mapCenter.lat, mapCenter.lng], center ? 14 : 6);
+            const tileUrl = mapboxPublicToken
+                ? 'https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/256/{z}/{x}/{y}?access_token=' + encodeURIComponent(mapboxPublicToken)
+                : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+            const tileAttribution = mapboxPublicToken
+                ? '&copy; <a href="https://www.mapbox.com/about/maps/">Mapbox</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                : '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>';
+            L.tileLayer(tileUrl, {
+                maxZoom: mapboxPublicToken ? 22 : 19,
+                attribution: tileAttribution,
+            }).addTo(L_liveMap);
 
-                staticEl.dataset.leafletReady = 'true';
-            });
+            const destinationPopup = document.createElement('div');
+            destinationPopup.textContent = fallbackOrderAddress || 'Delivery destination';
+            if (storedDestination.lat !== null && storedDestination.lng !== null) {
+                L_destinationMarker = L.circleMarker([Number(storedDestination.lat), Number(storedDestination.lng)], {
+                    radius: 10,
+                    color: '#ffffff',
+                    weight: 3,
+                    fillColor: '#15803d',
+                    fillOpacity: 1,
+                }).addTo(L_liveMap).bindPopup(destinationPopup);
+            }
+
+            if (storedRiderLocation.lat !== null && storedRiderLocation.lng !== null) {
+                updateLeafletDriverMarker({
+                    lat: Number(storedRiderLocation.lat),
+                    lng: Number(storedRiderLocation.lng),
+                });
+                fitLeafletMapToMarkers();
+            }
+
+            setTimeout(function () {
+                L_liveMap.invalidateSize();
+            }, 100);
+        });
+    }
+
+    function fitLeafletMapToMarkers() {
+        if (!L_liveMap) return;
+
+        const markers = [];
+        if (L_destinationMarker) markers.push(L_destinationMarker);
+        if (L_driverMarker) markers.push(L_driverMarker);
+        if (markers.length === 0) return;
+        const bounds = L.latLngBounds(markers.map(marker => marker.getLatLng()));
+        if (markers.length === 1) {
+            L_liveMap.setView(markers[0].getLatLng(), 15);
+            return;
         }
+        L_liveMap.fitBounds(bounds.pad(0.2), { maxZoom: 15 });
+    }
+
+    function updateLeafletTrackingLine() {
+        if (!L_liveMap || !L_driverMarker || !L_destinationMarker) return;
+
+        const points = [L_driverMarker.getLatLng(), L_destinationMarker.getLatLng()];
+        if (L_trackingLine) {
+            L_trackingLine.setLatLngs(points);
+        } else {
+            L_trackingLine = L.polyline(points, {
+                color: '#f97316',
+                weight: 5,
+                opacity: 0.9,
+                dashArray: '9 7',
+            }).addTo(L_liveMap);
+        }
+        L_trackingLine.bringToBack();
+    }
+
+    function startTrackingMap() {
+        window.initOrderTrackingMap();
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', startTrackingMap, { once: true });
+    } else {
+        startTrackingMap();
     }
 
     function requestLeafletRoute(originLatLng, destinationLatLng) {
@@ -1048,6 +956,7 @@
         }).catch(err => console.warn('OSRM fetch error', err));
     }
 
+    let lastLeafletRouteRequestAt = 0;
     function updateLeafletDriverMarker(position) {
         if (!position || typeof L === 'undefined' || !L_liveMap) return;
 
@@ -1057,12 +966,22 @@
         if (L_driverMarker) {
             L_driverMarker.setLatLng([lat, lng]);
         } else {
-            L_driverMarker = L.marker([lat, lng], { icon: L.icon({ iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png', iconSize: [25,41], iconAnchor: [12,41] }) }).addTo(L_liveMap).bindPopup('Driver Location');
+            L_driverMarker = L.marker([lat, lng], {
+                icon: createLeafletRiderIcon(),
+                title: 'Rider location',
+                zIndexOffset: 1000,
+            }).addTo(L_liveMap).bindPopup('Rider location');
         }
 
+        updateLeafletTrackingLine();
+
         if (L_destinationMarker) {
-            try { requestLeafletRoute(L_driverMarker.getLatLng(), L_destinationMarker.getLatLng()); } catch (e) { console.warn('OSRM update failed', e); }
+            if (Date.now() - lastLeafletRouteRequestAt >= 30000) {
+                lastLeafletRouteRequestAt = Date.now();
+                requestLeafletRoute(L_driverMarker.getLatLng(), L_destinationMarker.getLatLng());
+            }
         }
+        fitLeafletMapToMarkers();
     }
 </script>
 @endsection

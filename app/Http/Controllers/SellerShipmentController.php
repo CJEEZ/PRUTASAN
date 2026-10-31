@@ -29,6 +29,11 @@ class SellerShipmentController extends Controller
             abort(403);
         }
 
+        $order->load('shipment');
+        if (! $order->canSellerUpdateStatus()) {
+            return back()->with('error', 'This order has been handed to the rider. Shipment details can no longer be changed by the seller.');
+        }
+
         $data = $request->validate([
             'tracking_number' => ['required','string','max:255'],
             'carrier' => ['nullable','string','max:255'],

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 
 class SellerApprovalController extends Controller
 {
@@ -40,13 +41,29 @@ class SellerApprovalController extends Controller
             'shop_name' => 'required|string|max:100',
             'business_type' => 'required|string|max:100',
             'shop_description' => 'required|string|max:1000',
+            'permit_letter' => [
+                $user->permit_letter_path ? 'nullable' : 'required',
+                'file',
+                'mimes:pdf,jpg,jpeg,png',
+                'max:5120',
+            ],
         ]);
+
+        if ($request->hasFile('permit_letter')) {
+            if ($user->permit_letter_path) {
+                Storage::disk('public')->delete($user->permit_letter_path);
+            }
+
+            $validated['permit_letter_path'] = $request->file('permit_letter')
+                ->store('seller-permit-letters', 'public');
+        }
 
         // Update the user with seller approval request data
         $user->update([
             'shop_name' => $validated['shop_name'],
             'business_type' => $validated['business_type'],
             'shop_description' => $validated['shop_description'],
+            'permit_letter_path' => $validated['permit_letter_path'] ?? $user->permit_letter_path,
             'seller_status' => 'pending',
             'seller_request_date' => now(),
         ]);

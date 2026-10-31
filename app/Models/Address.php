@@ -11,14 +11,14 @@ class Address extends Model
 
     protected $fillable = [
         'user_id',
-        'full_name',
-        'phone',
+        'label',
+        'recipient_name',
+        'phone_number',
         'street_address',
         'barangay',
         'city',
         'province',
         'postal_code',
-        'address_type',
         'is_default',
     ];
 
@@ -31,9 +31,25 @@ class Address extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function getFullNameAttribute(): ?string
+    {
+        return $this->recipient_name;
+    }
+
+    public function getPhoneAttribute(): ?string
+    {
+        return $this->phone_number;
+    }
+
     public function getFullAddressAttribute()
     {
-        return $this->street_address . ', ' . $this->barangay . ', ' . $this->city . ', ' . $this->province . ' ' . $this->postal_code;
+        return collect([
+            $this->street_address,
+            $this->barangay,
+            $this->city,
+            $this->province,
+            $this->postal_code,
+        ])->filter()->implode(', ');
     }
 
     public function getAddressTypeLabelAttribute()

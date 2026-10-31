@@ -106,6 +106,7 @@
                             <tr>
                                 <th class="px-3 py-2 text-xs font-semibold text-left text-gray-900">ID</th>
                                 <th class="px-3 py-2 text-xs font-semibold text-left text-gray-900">Name</th>
+                                <th class="px-3 py-2 text-xs font-semibold text-left text-gray-900">Shop Name</th>
                                 <th class="px-3 py-2 text-xs font-semibold text-left text-gray-900">Email</th>
                                 <th class="px-3 py-2 text-xs font-semibold text-left text-gray-900">Phone</th>
                                 <th class="px-3 py-2 text-xs font-semibold text-left text-gray-900">Products</th>
@@ -122,6 +123,7 @@
                                 <tr class="transition hover:bg-gray-50">
                                     <td class="px-3 py-2 text-xs text-gray-900">#{{ $seller->id }}</td>
                                     <td class="px-3 py-2 text-xs font-medium text-gray-900">{{ $seller->name }}</td>
+                                    <td class="px-3 py-2 text-xs text-gray-600">{{ $seller->shop_name ?: 'Not submitted' }}</td>
                                     <td class="px-3 py-2 text-xs text-gray-600">{{ $seller->email }}</td>
                                     <td class="px-3 py-2 text-xs text-gray-600">{{ $seller->phone_number ?? 'N/A' }}</td>
                                     <td class="px-3 py-2 text-xs">

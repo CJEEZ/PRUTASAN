@@ -139,6 +139,8 @@ Route::middleware(['auth', 'prevent-admin', 'track.activity'])->group(function (
     // --- Checkout Routes (REQUIRES AUTHENTICATION) ---
     // User must be logged in to access the checkout and place an order.
     Route::get('/checkout', [CheckoutController::class, 'show'])->name('checkout.show');
+    Route::get('/checkout/address-suggestions', [CheckoutController::class, 'addressSuggestions'])->middleware('throttle:30,1')->name('checkout.address-suggestions');
+    Route::get('/checkout/postal-code', [CheckoutController::class, 'postalCodeLookup'])->middleware('throttle:30,1')->name('checkout.postal-code');
     Route::get('/checkout/cancel', [CheckoutController::class, 'cancel'])->name('checkout.cancel');
     Route::post('/checkout', [CheckoutController::class, 'process'])->name('checkout.process');
     Route::post('/checkout/direct-buy/{product}', [CheckoutController::class, 'directBuy'])->name('checkout.direct-buy');

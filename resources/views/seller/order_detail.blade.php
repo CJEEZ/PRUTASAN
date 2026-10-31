@@ -17,9 +17,10 @@
                 <div class="text-sm text-gray-500">Order #{{ $order->order_number ?? $order->id }} • {{ $order->created_at->format('Y-m-d') }}</div>
                 <div class="font-semibold">{{ $order->full_name ?? 'Customer' }} — ₱{{ number_format($order->total,2) }}</div>
                 @php
-                    $sellerStatusLabels = ['pending' => 'Pending', 'preparing' => 'Preparing', 'ready_for_pickup' => 'To Ship', 'cancelled' => 'Cancelled', 'in_transit' => 'In Transit', 'out_for_delivery' => 'Out for Delivery', 'delivered' => 'Delivered'];
+                    $sellerStatusLabels = ['pending' => 'Pending', 'preparing' => 'Preparing', 'ready_for_pickup' => 'To Ship', 'shipped' => 'Shipped', 'in_transit' => 'In Transit', 'out_for_delivery' => 'Out for Delivery', 'to_receive' => 'To Receive', 'delivered' => 'Delivered', 'completed' => 'Completed', 'cancelled' => 'Cancelled'];
+                    $visibleStatus = $order->sellerVisibleStatus();
                 @endphp
-                <div class="mt-2 text-sm">Status: <span class="font-semibold">{{ $sellerStatusLabels[$order->status] ?? ucfirst(str_replace('_', ' ', $order->status)) }}</span></div>
+                <div class="mt-2 text-sm">{{ $order->hasRiderHandoff() ? 'Delivery status' : 'Order status' }}: <span class="font-semibold">{{ $sellerStatusLabels[$visibleStatus] ?? ucfirst(str_replace('_', ' ', $visibleStatus)) }}</span></div>
             </div>
             <div class="mb-4">
                 <h3 class="text-sm font-semibold mb-2">Items</h3>
@@ -54,19 +55,28 @@
                 @if($order->shipment)
                     <div>Tracking #: {{ $order->shipment->tracking_number }}</div>
                     <div>Carrier: {{ $order->shipment->carrier }}</div>
-                    <div>Status: {{ ucfirst($order->shipment->status) }}</div>
+                    <div>Status: {{ ucfirst(str_replace('_', ' ', $order->shipment->status)) }}</div>
                     <div>Shipped At: {{ $order->shipment->shipped_at ? $order->shipment->shipped_at->format('Y-m-d') : '-' }}</div>
+                    @if($order->shipment->driver)
+                        <div>Rider: {{ $order->shipment->driver->name }}</div>
+                    @endif
+                    @if($order->hasRiderHandoff())
+                        <div>Last known area: {{ $order->current_location ?: ($order->driver_location_updated_at ? 'GPS location shared' : 'Waiting for rider location') }}</div>
+                        @if($order->driver_location_updated_at)
+                            <div>Location updated: {{ $order->driver_location_updated_at->diffForHumans() }}</div>
+                        @endif
+                    @endif
                 @else
                     <div>No shipment info yet.</div>
                 @endif
             </div>
             <div class="mb-4 rounded border border-blue-100 bg-blue-50 p-3 text-sm text-blue-800">
-                Seller action status controls whether an order is pending, preparing, To Ship, or cancelled. After a rider claims it, the rider controls delivery status and live location.
+                Sellers handle order preparation before pickup. After a rider claims the shipment, delivery status and location are shown here as read-only rider updates; they do not change product records.
             </div>
-            @if(! $order->shipment || ! in_array($order->shipment->status, ['in_transit', 'out_for_delivery', 'delivered'], true))
+            @if($order->canSellerUpdateStatus())
                 <form method="POST" action="{{ route('seller.orders.status', $order->id) }}" class="rounded border border-orange-100 bg-orange-50 p-4">
                     @csrf @method('PATCH')
-                    <label class="text-xs font-semibold text-gray-700">Seller action status</label>
+                    <label class="text-xs font-semibold text-gray-700">Order preparation status</label>
                     <div class="mt-2 flex flex-col gap-2 sm:flex-row">
                         <select name="status" class="min-h-[42px] flex-1 rounded border border-gray-300 px-3 text-sm">
                             <option value="pending" {{ $order->status === 'pending' ? 'selected' : '' }}>Pending · New order</option>

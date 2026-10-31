@@ -105,7 +105,7 @@ class SellerDashboardController extends Controller
         $recentSales = \App\Models\Order::whereHas('items.product', function ($q) use ($sellerId) {
             $q->where('seller_id', $sellerId);
         })
-        ->with(['items.product', 'user'])
+        ->with(['items.product', 'user', 'shipment'])
         ->where('created_at', '>=', $now->copy()->subDays(30))
         ->orderBy('created_at', 'desc')
         ->take(20)
@@ -329,7 +329,7 @@ class SellerDashboardController extends Controller
         // Recent orders that include this seller's products
         $recentOrders = \App\Models\Order::whereHas('items.product', function ($q) use ($sellerId) {
             $q->where('seller_id', $sellerId);
-        })->orderBy('created_at', 'desc')->take(5)->get();
+        })->with('shipment')->orderBy('created_at', 'desc')->take(5)->get();
 
         // Additional seller center features data
         $totalProducts = Product::where('seller_id', $sellerId)->count();
@@ -362,6 +362,7 @@ class SellerDashboardController extends Controller
             $q->where('seller_id', $sellerId);
         })
         ->select('id', 'created_at', 'status')
+        ->with('shipment')
         ->orderBy('created_at', 'desc')
         ->take(3)
         ->get()
@@ -369,7 +370,7 @@ class SellerDashboardController extends Controller
             return [
                 'type' => 'order',
                 'title' => 'New Order #' . $order->id,
-                'description' => 'Order status: ' . ucfirst($order->status),
+                'description' => 'Order status: ' . ucfirst(str_replace('_', ' ', $order->sellerVisibleStatus())),
                 'time' => $order->created_at,
                 'icon' => '📦'
             ];
@@ -439,7 +440,7 @@ class SellerDashboardController extends Controller
 
         $orders = \App\Models\Order::whereHas('items.product', function ($q) use ($sellerId) {
             $q->where('seller_id', $sellerId);
-        })->with('shipment')->orderBy('created_at', 'desc')->paginate(20);
+        })->with(['shipment.driver'])->orderBy('created_at', 'desc')->paginate(20);
 
         return view('seller.orders', compact('orders'));
     }
@@ -456,7 +457,7 @@ class SellerDashboardController extends Controller
         $sellerId = $user->id;
         $order = \App\Models\Order::whereHas('items.product', function ($q) use ($sellerId) {
             $q->where('seller_id', $sellerId);
-        })->with(['items.product', 'shipment'])->findOrFail($id);
+        })->with(['items.product', 'shipment.driver'])->findOrFail($id);
         return view('seller.order_detail', compact('order'));
     }
 
@@ -472,8 +473,8 @@ class SellerDashboardController extends Controller
             $query->where('seller_id', $user->id);
         })->with('shipment')->findOrFail($id);
 
-        if ($order->shipment && in_array($order->shipment->status, ['in_transit', 'out_for_delivery', 'delivered'], true)) {
-            return back()->with('error', 'This order is already with the rider and can no longer be changed by the seller.');
+        if (! $order->canSellerUpdateStatus()) {
+            return back()->with('error', 'This order has been handed to the rider. Delivery status is read-only for the seller.');
         }
 
         $order->update(['status' => $data['status']]);
@@ -693,4 +694,3 @@ class SellerDashboardController extends Controller
         return redirect()->route('seller.products')->with('success', 'Product added successfully!');
     }
 }
-

@@ -38,7 +38,7 @@ return [
     'google' => [
         'client_id' => env('GOOGLE_CLIENT_ID'),
         'client_secret' => env('GOOGLE_CLIENT_SECRET'),
-        'redirect' => env('GOOGLE_REDIRECT_URI', 'http://localhost:8000/auth/google/callback'),
+        'redirect' => env('GOOGLE_REDIRECT_URI', rtrim(env('APP_URL', 'http://localhost'), '/') . '/auth/google/callback'),
     ],
 
     'facebook' => [
@@ -51,6 +51,14 @@ return [
         'secret_key' => env('PAYMONGO_SECRET_KEY'),
         'public_key' => env('PAYMONGO_PUBLIC_KEY'),
         'webhook_secret' => env('PAYMONGO_WEBHOOK_SECRET'),
+    ],
+
+    'geocoding' => [
+        'user_agent' => env('GEOCODING_USER_AGENT', env('APP_NAME', 'PRUTEXPRES') . '/1.0 (' . env('APP_URL', 'http://localhost') . ')'),
+    ],
+
+    'mapbox' => [
+        'public_access_token' => env('MAPBOX_PUBLIC_TOKEN'),
     ],
 
 ];

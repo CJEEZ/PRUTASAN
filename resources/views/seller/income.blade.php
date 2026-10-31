@@ -3,19 +3,19 @@
 @section('hideHeader')@endsection
 
 @section('content')
-<div class="flex w-full min-w-0 gap-2 p-2 sm:gap-6 sm:p-6" style="min-height:70vh;">
-    <aside class="hidden md:block w-64 bg-white rounded shadow p-4">
+<div class="flex min-h-[70vh] w-full min-w-0 flex-col gap-3 p-3 sm:gap-6 sm:p-6 md:flex-row">
+    <aside class="hidden w-64 shrink-0 rounded bg-white p-4 shadow md:block">
         @include('seller._sidebar')
     </aside>
-    <div class="flex-1 space-y-3">
-        <div class="w-full min-w-0">
+    <main class="min-w-0 flex-1 space-y-3 sm:space-y-6">
+        <div class="w-full min-w-0 md:hidden">
             @include('seller._mobile_nav')
         </div>
 
         <!-- Header -->
         <div class="rounded-2xl bg-gradient-to-r from-green-600 to-blue-600 p-4 text-white sm:rounded-3xl sm:p-8">
-            <div class="flex items-center justify-between">
-                <div>
+            <div class="flex min-w-0 items-center justify-between gap-3">
+                <div class="min-w-0">
                     <h1 class="mb-1 text-2xl font-bold sm:mb-2 sm:text-3xl">Sales Analytics</h1>
                     <p class="text-sm text-green-100 sm:text-base">Track your business performance and revenue insights</p>
                 </div>
@@ -28,12 +28,12 @@
         </div>
 
         <!-- Key Metrics Cards -->
-        <div class="seller-income-metrics grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4 lg:gap-4">
+        <div class="seller-income-metrics grid min-w-0 grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4 lg:gap-4">
             <div class="min-h-[80px] min-w-0 rounded-xl border border-gray-100 bg-white p-2 shadow-sm sm:min-h-[88px] sm:p-3">
                 <div class="flex items-center justify-between gap-2">
                     <div class="min-w-0">
                         <p class="text-xs font-medium text-gray-600 sm:text-sm">Total Revenue</p>
-                        <p class="mt-1 text-xl font-bold text-gray-900 sm:text-2xl">₱{{ number_format($totalSales, 2) }}</p>
+                        <p class="mt-1 break-words text-lg font-bold text-gray-900 sm:text-2xl">₱{{ number_format($totalSales, 2) }}</p>
                     </div>
                     <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-green-100 sm:h-10 sm:w-10">
                         <svg class="h-5 w-5 text-green-600 sm:h-6 sm:w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -61,7 +61,7 @@
                 <div class="flex items-center justify-between gap-2">
                     <div class="min-w-0">
                         <p class="text-xs font-medium text-gray-600 sm:text-sm">Avg Order Value</p>
-                        <p class="mt-1 text-xl font-bold text-gray-900 sm:text-2xl">₱{{ number_format($averageOrderValue, 2) }}</p>
+                        <p class="mt-1 break-words text-lg font-bold text-gray-900 sm:text-2xl">₱{{ number_format($averageOrderValue, 2) }}</p>
                     </div>
                     <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-purple-100 sm:h-10 sm:w-10">
                         <svg class="h-5 w-5 text-purple-600 sm:h-6 sm:w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -89,9 +89,9 @@
         </div>
 
         <!-- Charts Section -->
-        <div class="grid grid-cols-1 gap-3 sm:gap-6 lg:grid-cols-2">
+        <div class="grid min-w-0 grid-cols-1 gap-3 sm:gap-6 lg:grid-cols-2">
             <!-- Monthly Sales Chart -->
-            <div class="rounded-xl border border-gray-100 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-6">
+            <div class="min-w-0 rounded-xl border border-gray-100 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-6">
                 <div class="mb-3 flex items-center justify-between gap-2 sm:mb-6">
                     <div>
                         <h3 class="text-base font-semibold text-gray-900 sm:text-lg">Monthly Revenue</h3>
@@ -101,13 +101,13 @@
                         12 Months
                     </span>
                 </div>
-                <div class="h-44 min-h-0 sm:h-64 sm:min-h-[14rem]">
+                <div class="relative h-44 min-h-0 min-w-0 sm:h-64 sm:min-h-[14rem]">
                     <canvas id="monthlySalesChart" class="block h-full w-full"></canvas>
                 </div>
             </div>
 
             <!-- Weekly Sales Chart -->
-            <div class="rounded-xl border border-gray-100 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-6">
+            <div class="min-w-0 rounded-xl border border-gray-100 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-6">
                 <div class="mb-3 flex items-center justify-between gap-2 sm:mb-6">
                     <div>
                         <h3 class="text-base font-semibold text-gray-900 sm:text-lg">Weekly Revenue</h3>
@@ -117,16 +117,16 @@
                         8 Weeks
                     </span>
                 </div>
-                <div class="h-44 min-h-0 sm:h-64 sm:min-h-[14rem]">
+                <div class="relative h-44 min-h-0 min-w-0 sm:h-64 sm:min-h-[14rem]">
                     <canvas id="weeklySalesChart" class="block h-full w-full"></canvas>
                 </div>
             </div>
         </div>
 
         <!-- Top Products and Categories -->
-        <div class="grid grid-cols-1 gap-3 sm:gap-6 lg:grid-cols-2">
+        <div class="grid min-w-0 grid-cols-1 gap-3 sm:gap-6 lg:grid-cols-2">
             <!-- Top Selling Products -->
-            <div class="rounded-xl border border-gray-100 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-6">
+            <div class="min-w-0 rounded-xl border border-gray-100 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-6">
                 <div class="mb-3 flex items-center justify-between sm:mb-6">
                     <div>
                         <h3 class="text-base font-semibold text-gray-900 sm:text-lg">Top Selling Products</h3>
@@ -136,20 +136,20 @@
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/>
                     </svg>
                 </div>
-                <div class="space-y-4">
+                <div class="space-y-3 sm:space-y-4">
                     @forelse($topProducts as $index => $product)
-                        <div class="flex items-center justify-between p-4 bg-gray-50 rounded-xl">
-                            <div class="flex items-center space-x-4">
-                                <div class="flex-shrink-0 w-8 h-8 bg-gradient-to-r from-orange-400 to-pink-400 rounded-lg flex items-center justify-center text-white font-bold text-sm">
+                        <div class="flex min-w-0 items-center justify-between gap-3 rounded-xl bg-gray-50 p-3 sm:p-4">
+                            <div class="flex min-w-0 items-center gap-3 sm:gap-4">
+                                <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-r from-orange-400 to-pink-400 text-sm font-bold text-white">
                                     {{ $index + 1 }}
                                 </div>
-                                <div>
-                                    <p class="font-medium text-gray-900">{{ $product->product->name ?? 'Unknown Product' }}</p>
-                                    <p class="text-sm text-gray-600">{{ $product->total_quantity }} units sold</p>
+                                <div class="min-w-0">
+                                    <p class="break-words font-medium text-gray-900">{{ $product->product->name ?? 'Unknown Product' }}</p>
+                                    <p class="text-xs text-gray-600 sm:text-sm">{{ $product->total_quantity }} units sold</p>
                                 </div>
                             </div>
-                            <div class="text-right">
-                                <p class="font-semibold text-gray-900">₱{{ number_format($product->total_revenue, 2) }}</p>
+                            <div class="shrink-0 text-right">
+                                <p class="break-words text-sm font-semibold text-gray-900 sm:text-base">₱{{ number_format($product->total_revenue, 2) }}</p>
                             </div>
                         </div>
                     @empty
@@ -164,7 +164,7 @@
             </div>
 
             <!-- Sales by Category -->
-            <div class="rounded-xl border border-gray-100 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-6">
+            <div class="min-w-0 rounded-xl border border-gray-100 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-6">
                 <div class="mb-3 flex items-center justify-between sm:mb-6">
                     <div>
                         <h3 class="text-base font-semibold text-gray-900 sm:text-lg">Revenue by Category</h3>
@@ -174,20 +174,20 @@
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>
                     </svg>
                 </div>
-                <div class="space-y-4">
+                <div class="space-y-3 sm:space-y-4">
                     @forelse($salesByCategory as $category)
-                        <div class="flex items-center justify-between p-4 bg-gray-50 rounded-xl">
-                            <div class="flex items-center space-x-4">
-                                <div class="flex-shrink-0 w-10 h-10 bg-gradient-to-r from-blue-400 to-purple-400 rounded-lg flex items-center justify-center text-white font-bold text-sm">
+                        <div class="flex min-w-0 items-center justify-between gap-3 rounded-xl bg-gray-50 p-3 sm:p-4">
+                            <div class="flex min-w-0 items-center gap-3 sm:gap-4">
+                                <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-gradient-to-r from-blue-400 to-purple-400 text-sm font-bold text-white">
                                     {{ substr($category['category'], 0, 1) }}
                                 </div>
-                                <div>
-                                    <p class="font-medium text-gray-900">{{ $category['category'] }}</p>
-                                    <p class="text-sm text-gray-600">{{ $category['quantity'] }} units sold</p>
+                                <div class="min-w-0">
+                                    <p class="break-words font-medium text-gray-900">{{ $category['category'] }}</p>
+                                    <p class="text-xs text-gray-600 sm:text-sm">{{ $category['quantity'] }} units sold</p>
                                 </div>
                             </div>
-                            <div class="text-right">
-                                <p class="font-semibold text-gray-900">₱{{ number_format($category['revenue'], 2) }}</p>
+                            <div class="shrink-0 text-right">
+                                <p class="text-sm font-semibold text-gray-900 sm:text-base">₱{{ number_format($category['revenue'], 2) }}</p>
                                 <p class="text-xs text-gray-500">{{ number_format(($category['revenue'] / $totalSales) * 100, 1) }}% of total</p>
                             </div>
                         </div>
@@ -214,8 +214,35 @@
                     Last 30 Days
                 </span>
             </div>
-            <div class="overflow-x-auto">
-                <table class="min-w-full divide-y divide-gray-200">
+            <div class="space-y-3 sm:hidden">
+                @forelse($recentSales as $order)
+                    <article class="rounded-xl border border-gray-200 p-3">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="min-w-0">
+                                <p class="font-semibold text-gray-900">Order #{{ $order->order_number ?? $order->id }}</p>
+                                <p class="break-words text-xs text-gray-500">{{ $order->user->name ?? 'N/A' }}</p>
+                                <p class="break-all text-xs text-gray-500">{{ $order->user->email ?? '' }}</p>
+                            </div>
+                            <div class="shrink-0 text-right">
+                                <p class="text-sm font-semibold text-gray-900">₱{{ number_format($order->total, 2) }}</p>
+                                <p class="text-xs text-gray-500">{{ $order->created_at->format('M d, Y') }}</p>
+                            </div>
+                        </div>
+                        <div class="mt-3 flex items-center justify-between gap-2 border-t border-gray-100 pt-2">
+                            <p class="min-w-0 break-words text-xs text-gray-600">
+                                @foreach($order->items as $item)
+                                    {{ $item->product->name ?? 'Unknown' }} ({{ $item->quantity }})@if(!$loop->last), @endif
+                                @endforeach
+                            </p>
+                            <span class="shrink-0 rounded-full bg-gray-100 px-2 py-1 text-xs text-gray-700">{{ ucfirst(str_replace('_', ' ', $order->sellerVisibleStatus())) }}</span>
+                        </div>
+                    </article>
+                @empty
+                    <p class="px-3 py-8 text-center text-sm text-gray-500">No recent sales in the last 30 days</p>
+                @endforelse
+            </div>
+            <div class="hidden overflow-x-auto sm:block">
+                <table class="min-w-[680px] divide-y divide-gray-200">
                     <thead class="bg-gray-50">
                         <tr>
                             <th class="whitespace-nowrap px-3 py-2 text-left text-[10px] font-medium uppercase tracking-wider text-gray-500 sm:px-6 sm:py-3 sm:text-xs">Order</th>
@@ -230,7 +257,7 @@
                             <tr class="hover:bg-gray-50">
                                 <td class="whitespace-nowrap px-3 py-2 sm:px-6 sm:py-4">
                                     <div class="text-xs font-medium text-gray-900 sm:text-sm">#{{ $order->order_number ?? $order->id }}</div>
-                                    <div class="text-xs text-gray-500 sm:text-sm">{{ ucfirst($order->status) }}</div>
+                                    <div class="text-xs text-gray-500 sm:text-sm">{{ ucfirst(str_replace('_', ' ', $order->sellerVisibleStatus())) }}</div>
                                 </td>
                                 <td class="whitespace-nowrap px-3 py-2 sm:px-6 sm:py-4">
                                     <div class="text-xs font-medium text-gray-900 sm:text-sm">{{ $order->user->name ?? 'N/A' }}</div>
@@ -303,7 +330,7 @@
             </div>
         </div>
         @endif
-    </div>
+    </main>
 </div>
 
 <!-- Chart.js for analytics -->

@@ -18,14 +18,22 @@ class RiderLocationUpdated implements ShouldBroadcastNow
     public ?float $driver_longitude;
     public string $status;
     public ?string $location;
+    public string $updated_at;
 
-    public function __construct(Order $order, ?float $driver_latitude, ?float $driver_longitude, string $status, ?string $location = null)
-    {
+    public function __construct(
+        Order $order,
+        ?float $driver_latitude,
+        ?float $driver_longitude,
+        string $status,
+        ?string $location = null,
+        ?string $updated_at = null
+    ) {
         $this->order = $order;
         $this->driver_latitude = $driver_latitude;
         $this->driver_longitude = $driver_longitude;
         $this->status = $status;
         $this->location = $location;
+        $this->updated_at = $updated_at ?? now()->toIso8601String();
     }
 
     public function broadcastOn(): Channel
@@ -41,6 +49,7 @@ class RiderLocationUpdated implements ShouldBroadcastNow
             'driver_longitude' => $this->driver_longitude,
             'status' => $this->status,
             'location' => $this->location,
+            'driver_location_updated_at' => $this->updated_at,
         ];
     }
 }

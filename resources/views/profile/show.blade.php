@@ -37,8 +37,8 @@
                 <div class="rounded-[1.5rem] border border-slate-800 bg-[#0d2f1b]/90 p-3 shadow-2xl xl:p-6">
                     <div class="flex items-center gap-2 xl:gap-3">
                         @if(!empty($user->profile_photo_path))
-                            <div class="h-12 w-12 rounded-full overflow-hidden border border-emerald-500 ring-2 ring-emerald-500/30 xl:h-16 xl:w-16">
-                                <img src="{{ asset('storage/' . $user->profile_photo_path) }}" alt="{{ $user->name }}" class="w-full h-full object-cover rounded-full" onerror="this.onerror=null;this.src='https://placehold.co/200x200/FF7F00/ffffff?text=No+Photo';">
+                            <div class="h-12 w-12 shrink-0 overflow-hidden rounded-full border border-emerald-500 ring-2 ring-emerald-500/30 xl:h-16 xl:w-16">
+                                <img src="{{ $user->profile_photo_url ?: 'https://placehold.co/200x200/FF7F00/ffffff?text=No+Photo' }}" alt="{{ $user->name }}" class="block h-full w-full aspect-square rounded-full object-cover" onerror="this.onerror=null;this.src='https://placehold.co/200x200/FF7F00/ffffff?text=No+Photo';">
                             </div>
                         @else
                             <div class="h-12 w-12 shrink-0 aspect-square rounded-full bg-emerald-700 text-white flex items-center justify-center text-xl font-semibold ring-2 ring-emerald-500/30 xl:h-16 xl:w-16 xl:text-2xl">{{ strtoupper(substr($user->name,0,1)) }}</div>

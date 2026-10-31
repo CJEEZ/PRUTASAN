@@ -13,6 +13,7 @@ use App\Models\OrderItem;
 use App\Models\User;
 use App\Models\Notification;
 use App\Services\CartService;
+use App\Services\GeocodingService;
 use App\Services\PayMongoService;
 
 class CheckoutController extends Controller
@@ -80,6 +81,10 @@ class CheckoutController extends Controller
         $subtotal = $cartItems->sum('subtotal');
         $shipping = 50;
         $total = $subtotal + $shipping;
+        $defaultAddress = $user->addresses()
+            ->where('is_default', true)
+            ->latest()
+            ->first();
 
         return view('checkout.show', [
             'user' => $user,
@@ -87,6 +92,30 @@ class CheckoutController extends Controller
             'subtotal' => $subtotal,
             'shipping' => $shipping,
             'total' => $total,
+            'defaultAddress' => $defaultAddress,
+            'paymongoConfigured' => filled(config('services.paymongo.secret_key')),
+        ]);
+    }
+
+    public function addressSuggestions(Request $request, GeocodingService $geocoding)
+    {
+        $validated = $request->validate([
+            'q' => 'required|string|min:3|max:255',
+        ]);
+
+        return response()->json([
+            'suggestions' => $geocoding->suggest($validated['q']),
+        ]);
+    }
+
+    public function postalCodeLookup(Request $request, GeocodingService $geocoding)
+    {
+        $validated = $request->validate([
+            'postal_code' => ['required', 'string', 'regex:/^[0-9]{4}$/'],
+        ]);
+
+        return response()->json([
+            'locations' => $geocoding->locationsByPostalCode($validated['postal_code']),
         ]);
     }
 
@@ -134,7 +163,7 @@ class CheckoutController extends Controller
         return redirect()->route('cart.show')->with('info', 'Checkout canceled. Your item was added to the cart.');
     }
 
-    public function process(Request $request, PayMongoService $payMongo)
+    public function process(Request $request, PayMongoService $payMongo, GeocodingService $geocoding)
     {
         $validated = $request->validate([
             'name' => 'required|string|max:255',
@@ -270,6 +299,7 @@ class CheckoutController extends Controller
         }
 
         $order = Order::where('order_number', $orderNumber)->firstOrFail();
+        $geocoding->populateOrderCoordinates($order);
 
         if ($validated['payment_method'] === 'gcash') {
             try {

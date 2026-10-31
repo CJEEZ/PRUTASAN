@@ -21,6 +21,11 @@
             <h3 class="product-card-title line-clamp-2 text-[10px] font-semibold text-gray-800 sm:text-sm">
                 {{ $product->name }} ({{ $product->unit ?? '1kg' }})
             </h3>
+            @if($product->seller && $product->seller->shop_name)
+                <p class="mt-1 truncate text-[9px] font-medium text-orange-700 sm:text-xs">
+                    <i class="fas fa-store mr-1"></i>{{ $product->seller->shop_name }}
+                </p>
+            @endif
 
             <!-- Rating and sales count -->
             <div class="mt-0.5 flex min-w-0 items-center text-[9px] text-gray-500 sm:mt-1 sm:text-xs">

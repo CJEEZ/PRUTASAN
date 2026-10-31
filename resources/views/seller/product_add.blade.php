@@ -12,7 +12,7 @@
     </div>
     <div class="flex-1">
         <div class="rounded bg-white p-4 shadow sm:p-6">
-            <h2 class="mb-4 text-lg font-semibold sm:text-xl">Add Product</h2>
+            <h2 class="mb-4 text-lg font-semibold sm:text-xl">{{ $isArindo ? 'Add Arindo Property' : 'Add Product' }}</h2>
             <form method="POST" action="{{ route('seller.products.store') }}" enctype="multipart/form-data" class="space-y-4">
                 @csrf
                 <div>
@@ -63,16 +63,16 @@
                 </div>
 
                 @if($isArindo)
-                <div class="rounded-xl border border-gray-200 bg-gray-50 p-4">
+                <section class="rounded-xl border border-gray-200 bg-gray-50 p-3 sm:p-4">
                     <h3 class="mb-3 font-semibold">Arindo Property Details</h3>
-                    <div class="grid gap-4 sm:grid-cols-2">
-                        <label class="text-sm font-medium">Is Arindo Listing?</label>
-                        <div class="flex items-center gap-3">
-                            <input type="checkbox" name="is_arindo" value="1" checked class="h-4 w-4 rounded border-gray-300 text-orange-600 focus:ring-orange-500">
+                    <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+                        <label for="is_arindo" class="text-sm font-medium">Is Arindo Listing?</label>
+                        <div class="flex min-h-11 items-center gap-3">
+                            <input id="is_arindo" type="checkbox" name="is_arindo" value="1" checked class="h-4 w-4 rounded border-gray-300 text-orange-600 focus:ring-orange-500">
                             <span class="text-sm text-gray-700">Enable Arindo property fields</span>
                         </div>
                     </div>
-                    <div class="grid gap-4 md:grid-cols-2 mt-4">
+                    <div class="mt-4 grid gap-4 sm:grid-cols-2">
                         <div>
                             <label class="block text-sm font-medium mb-1">Loan Amount</label>
                             <input name="loan_amount" type="number" step="0.01" class="w-full border rounded p-2" placeholder="₱0.00">
@@ -82,7 +82,7 @@
                             <input name="term_years" type="number" class="w-full border rounded p-2" placeholder="3">
                         </div>
                     </div>
-                    <div class="grid gap-4 md:grid-cols-2 mt-4">
+                    <div class="mt-4 grid gap-4 sm:grid-cols-2">
                         <div>
                             <label class="block text-sm font-medium mb-1">Expiration Date</label>
                             <input name="expiration_date" type="date" class="w-full border rounded p-2">
@@ -92,7 +92,7 @@
                             <input name="location" class="w-full border rounded p-2" placeholder="Laguna, Philippines">
                         </div>
                     </div>
-                    <div class="mt-4 grid gap-4 md:grid-cols-2">
+                    <div class="mt-4 grid gap-4 sm:grid-cols-2">
                         <div>
                             <label class="block text-sm font-medium mb-1">Map Pin / LatLong</label>
                             <input name="map_location" class="w-full border rounded p-2" placeholder="14.1422, 121.2908">
@@ -114,10 +114,10 @@
                         <label class="block text-sm font-medium mb-1">Land Photo URLs (one per line)</label>
                         <textarea name="land_photo_urls" rows="4" class="w-full border rounded p-2" placeholder="https://example.com/photo1.jpg\nhttps://example.com/photo2.jpg"></textarea>
                     </div>
-                </div>
+                </section>
                 @endif
 
-                <button type="submit" class="px-4 py-2 bg-orange-600 text-white rounded">Add Product</button>
+                <button type="submit" class="min-h-11 w-full rounded bg-orange-600 px-4 py-2 font-semibold text-white hover:bg-orange-700 sm:w-auto">{{ $isArindo ? 'Add Arindo Property' : 'Add Product' }}</button>
             </form>
         </div>
     </div>

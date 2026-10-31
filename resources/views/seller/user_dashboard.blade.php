@@ -128,7 +128,7 @@
                                         </div>
                                         <div class="text-right">
                                             <p class="text-lg font-semibold text-white">₱{{ number_format($order->total, 2) }}</p>
-                                            <p class="text-sm {{ $order->status === 'pending' ? 'text-amber-300' : 'text-emerald-300' }}">{{ ucfirst($order->status) }}</p>
+                                            <p class="text-sm {{ $order->sellerVisibleStatus() === 'pending' ? 'text-amber-300' : 'text-emerald-300' }}">{{ ucfirst(str_replace('_', ' ', $order->sellerVisibleStatus())) }}</p>
                                         </div>
                                     </div>
                                 </div>

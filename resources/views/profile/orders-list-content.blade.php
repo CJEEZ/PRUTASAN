@@ -36,7 +36,7 @@
                                         <div class="mt-3 flex items-center justify-end gap-2">
                                             <button data-order-id="{{ $order->id }}" class="order-details inline-block px-3 py-1 bg-white border text-sm rounded text-gray-700">Details</button>
 
-                                            @if(in_array($order->status, \App\Models\Order::TRACKABLE_STATUSES, true) && ! in_array($order->status, ['preparing', 'ready_for_pickup', 'packed', 'confirmed', 'delivered', 'completed'], true))
+                                            @if($order->isTrackable() && ! in_array($order->status, ['preparing', 'ready_for_pickup', 'packed', 'confirmed', 'delivered', 'completed'], true))
                                                 <a href="{{ route('tracking.show', $order) }}" class="inline-block px-3 py-1 bg-green-600 hover:bg-green-700 text-white rounded text-sm font-semibold">
                                                     <i class="fas fa-truck mr-1"></i> Track
                                                 </a>

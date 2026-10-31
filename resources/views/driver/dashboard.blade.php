@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Driver Center | {{ config('app.name', 'FruitExpress') }}</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
@@ -62,30 +63,299 @@
             <div class="grid gap-6 lg:grid-cols-[1.25fr_0.75fr]">
                 <section class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-100 sm:p-6">
                     <div class="flex items-center justify-between"><div><h2 class="text-lg font-bold text-gray-900">Active deliveries queue</h2><p class="mt-1 text-sm text-gray-500">Your next delivery assignments will appear here.</p></div><span class="rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold text-gray-600">{{ $activeDeliveries->count() }} active</span></div>
-                    @forelse($activeDeliveries as $delivery)<div class="mt-5 rounded-xl border border-emerald-100 bg-emerald-50 p-4"><div class="flex items-center justify-between"><p class="font-semibold text-gray-900">Order #{{ $delivery->order->order_number ?? $delivery->order_id }}</p><span class="text-xs font-bold uppercase text-emerald-700">{{ str_replace('_', ' ', $delivery->status) }}</span></div><p class="mt-2 text-sm text-gray-600">{{ $delivery->order->full_name ?? 'Customer' }}<span class="mx-1">to</span>{{ $delivery->order->city ?? 'Delivery address pending' }}</p><p data-location-status class="mt-2 text-xs text-emerald-700">Live location sharing is ready</p><form method="POST" action="{{ route('driver.shipments.update', $delivery) }}" data-location-form data-shipment-id="{{ $delivery->id }}" class="mt-4 grid gap-2 sm:grid-cols-2">@csrf @method('PATCH')<select name="status" class="min-h-[42px] rounded-lg border border-gray-200 px-3 text-sm"><option value="in_transit" {{ $delivery->status === 'in_transit' ? 'selected' : '' }}>In transit</option><option value="out_for_delivery" {{ $delivery->status === 'out_for_delivery' ? 'selected' : '' }}>Out for delivery</option><option value="delivered">Delivered</option></select><input name="location" placeholder="Current area (optional)" class="min-h-[42px] rounded-lg border border-gray-200 px-3 text-sm"><input type="hidden" name="latitude"><input type="hidden" name="longitude"><button type="button" data-location class="min-h-[42px] rounded-lg border border-emerald-200 bg-white px-3 text-sm font-semibold text-emerald-700"><i class="fas fa-location-crosshairs mr-1"></i>Use my location</button><button type="submit" data-status-submit class="min-h-[42px] rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white hover:bg-emerald-800"><i class="fas fa-share mr-1"></i>Share update</button></form></div>@empty<div class="mt-5 rounded-xl border border-dashed border-gray-200 bg-gray-50 px-5 py-10 text-center"><i class="fas fa-route text-3xl text-emerald-600"></i><p class="mt-3 font-semibold text-gray-800">No active deliveries yet</p><p class="mt-1 text-sm text-gray-500">Stay online to receive your first assignment.</p></div>@endforelse
+                    @forelse($activeDeliveries as $delivery)
+                        <div class="mt-5 rounded-xl border border-emerald-100 bg-emerald-50 p-4">
+                            <div class="flex items-center justify-between">
+                                <p class="font-semibold text-gray-900">Order #{{ $delivery->order->order_number ?? $delivery->order_id }}</p>
+                                <span class="text-xs font-bold uppercase text-emerald-700">{{ str_replace('_', ' ', $delivery->status) }}</span>
+                            </div>
+                            <p class="mt-2 text-sm text-gray-600">{{ $delivery->order->full_name ?? 'Customer' }}<span class="mx-1">to</span>{{ $delivery->order->city ?? 'Delivery address pending' }}</p>
+                            <div
+                                class="mt-3 h-64 w-full overflow-hidden rounded-lg border border-emerald-200"
+                                data-rider-destination-map
+                                data-latitude="{{ $delivery->order->latitude }}"
+                                data-longitude="{{ $delivery->order->longitude }}"
+                                data-rider-latitude="{{ $delivery->order->driver_latitude }}"
+                                data-rider-longitude="{{ $delivery->order->driver_longitude }}"
+                                data-address="{{ $delivery->order->street_address }}, {{ $delivery->order->barangay }}, {{ $delivery->order->city }}, {{ $delivery->order->province }} {{ $delivery->order->postal_code }}"
+                            ></div>
+                            <p data-route-info class="mt-2 text-xs text-gray-600" aria-live="polite">
+                                @if($delivery->order->latitude !== null && $delivery->order->longitude !== null && $delivery->order->driver_latitude !== null && $delivery->order->driver_longitude !== null)
+                                    Showing your last shared position while waiting for live GPS.
+                                @elseif($delivery->order->latitude !== null && $delivery->order->longitude !== null)
+                                    Waiting for your GPS location to calculate the route.
+                                @else
+                                    Map will center on your location when GPS becomes available. The destination could not be mapped.
+                                @endif
+                            </p>
+                            @if($delivery->order->latitude !== null && $delivery->order->longitude !== null)
+                                <a class="mt-2 inline-block text-sm font-semibold text-emerald-800 underline" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination={{ $delivery->order->latitude }},{{ $delivery->order->longitude }}">Open destination in Maps</a>
+                            @endif
+                            <p data-location-status class="mt-2 text-xs text-emerald-700">Waiting for GPS permission to share live location.</p>
+                            <form method="POST" action="{{ route('driver.shipments.update', $delivery) }}" data-location-form data-shipment-id="{{ $delivery->id }}" class="mt-4 grid gap-2 sm:grid-cols-2">
+                                @csrf @method('PATCH')
+                                <select name="status" class="min-h-[42px] rounded-lg border border-gray-200 px-3 text-sm">
+                                    <option value="in_transit" {{ $delivery->status === 'in_transit' ? 'selected' : '' }}>In transit</option>
+                                    <option value="out_for_delivery" {{ $delivery->status === 'out_for_delivery' ? 'selected' : '' }}>Out for delivery</option>
+                                    <option value="delivered">Delivered</option>
+                                </select>
+                                <input name="location" placeholder="Current area (optional)" class="min-h-[42px] rounded-lg border border-gray-200 px-3 text-sm">
+                                <input type="hidden" name="latitude">
+                                <input type="hidden" name="longitude">
+                                <button type="button" data-location class="min-h-[42px] rounded-lg border border-emerald-200 bg-white px-3 text-sm font-semibold text-emerald-700"><i class="fas fa-location-crosshairs mr-1"></i>Use my location</button>
+                                <button type="submit" data-status-submit class="min-h-[42px] rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white hover:bg-emerald-800"><i class="fas fa-share mr-1"></i>Share update</button>
+                            </form>
+                        </div>
+                    @empty
+                        <div class="mt-5 rounded-xl border border-dashed border-gray-200 bg-gray-50 px-5 py-10 text-center">
+                            <i class="fas fa-route text-3xl text-emerald-600"></i>
+                            <p class="mt-3 font-semibold text-gray-800">No active deliveries yet</p>
+                            <p class="mt-1 text-sm text-gray-500">Stay online to receive your first assignment.</p>
+                        </div>
+                    @endforelse
                 </section>
                 <section class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-100 sm:p-6"><h2 class="text-lg font-bold text-gray-900">Trip payout summary</h2><div class="mt-5 space-y-4"><div class="flex items-center justify-between border-b border-gray-100 pb-4"><span class="text-sm text-gray-500">Completed trips</span><span class="font-bold text-gray-900">0</span></div><div class="flex items-center justify-between border-b border-gray-100 pb-4"><span class="text-sm text-gray-500">Pending payout</span><span class="font-bold text-gray-900">₱0.00</span></div><div class="flex items-center justify-between"><span class="text-sm text-gray-500">Total volume</span><span class="font-bold text-gray-900">0 kg</span></div></div></section>
             </div>
 
             <section class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-100 sm:p-6"><div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"><div><h2 class="text-lg font-bold text-gray-900">Available for pickup</h2><p class="mt-1 text-sm text-gray-500">Claim a prepared shipment to become its assigned rider.</p></div><span class="rounded-full bg-orange-50 px-3 py-1 text-xs font-semibold text-orange-700">{{ $availableDeliveries->count() }} ready</span></div><div class="mt-4 grid gap-3 sm:grid-cols-2">@forelse($availableDeliveries as $delivery)<div class="rounded-xl border border-gray-100 bg-gray-50 p-4"><div class="flex items-center justify-between"><p class="font-semibold">Order #{{ $delivery->order->order_number ?? $delivery->order_id }}</p><span class="text-xs font-semibold uppercase text-orange-700">Ready</span></div><p class="mt-2 text-sm text-gray-500">{{ $delivery->order->full_name ?? 'Customer' }}<span class="mx-1">from</span>{{ $delivery->order->city ?? 'Pickup location pending' }}</p><form method="POST" action="{{ route('driver.shipments.claim', $delivery) }}" class="mt-3">@csrf<button class="min-h-[42px] w-full rounded-lg bg-orange-600 px-4 text-sm font-semibold text-white hover:bg-orange-700"><i class="fas fa-hand-pointer mr-1"></i>Accept and pick up</button></form></div>@empty<div class="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-5 py-8 text-center text-sm text-gray-500 sm:col-span-2">No shipments are waiting for pickup.</div>@endforelse</div></section>
 
-            <section class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-100 sm:p-6"><div class="flex items-center justify-between"><div><h2 class="text-lg font-bold text-gray-900">Performance metrics</h2><p class="mt-1 text-sm text-gray-500">Your delivery performance will update after your first trip.</p></div><i class="fas fa-chart-bar text-xl text-emerald-600"></i></div><div class="driver-performance-metrics mt-4 flex gap-2 overflow-x-auto pb-1 lg:grid lg:grid-cols-1 lg:overflow-visible"><div class="min-w-[130px] shrink-0 rounded-lg bg-emerald-50 p-3 lg:min-w-0"><p class="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Deliveries</p><p class="mt-1 text-xl font-bold text-emerald-900">0</p></div><div class="min-w-[130px] shrink-0 rounded-lg bg-blue-50 p-3 lg:min-w-0"><p class="text-[10px] font-semibold uppercase tracking-wide text-blue-700">Distance</p><p class="mt-1 text-xl font-bold text-blue-900">0 km</p></div><div class="min-w-[130px] shrink-0 rounded-lg bg-orange-50 p-3 lg:min-w-0"><p class="text-[10px] font-semibold uppercase tracking-wide text-orange-700">Volume transported</p><p class="mt-1 text-xl font-bold text-orange-900">0 kg</p></div></div></section>
+            <section class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-100 sm:p-6">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h2 class="text-lg font-bold text-gray-900">Performance metrics</h2>
+                        <p class="mt-1 text-sm text-gray-500">
+                            {{ $performanceMetrics['completed'] > 0 ? 'Your delivery totals update automatically from your assigned shipments.' : 'Your completed delivery totals will appear after your first trip.' }}
+                        </p>
+                    </div>
+                    <i class="fas fa-chart-bar text-xl text-emerald-600"></i>
+                </div>
+                <div class="driver-performance-metrics mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    <div data-testid="driver-completed-deliveries" class="rounded-lg bg-emerald-50 p-3">
+                        <p class="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Completed deliveries</p>
+                        <p data-testid="driver-completed-deliveries-value" class="mt-1 text-xl font-bold text-emerald-900">{{ number_format($performanceMetrics['completed']) }}</p>
+                        <p class="mt-0.5 text-xs text-emerald-700">All time</p>
+                    </div>
+                    <div data-testid="driver-active-deliveries" class="rounded-lg bg-blue-50 p-3">
+                        <p class="text-[10px] font-semibold uppercase tracking-wide text-blue-700">Active assignments</p>
+                        <p data-testid="driver-active-deliveries-value" class="mt-1 text-xl font-bold text-blue-900">{{ number_format($performanceMetrics['active']) }}</p>
+                        <p class="mt-0.5 text-xs text-blue-700">Currently assigned</p>
+                    </div>
+                    <div data-testid="driver-monthly-deliveries" class="rounded-lg bg-orange-50 p-3">
+                        <p class="text-[10px] font-semibold uppercase tracking-wide text-orange-700">Completed this month</p>
+                        <p data-testid="driver-monthly-deliveries-value" class="mt-1 text-xl font-bold text-orange-900">{{ number_format($performanceMetrics['completedThisMonth']) }}</p>
+                        <p class="mt-0.5 text-xs text-orange-700">{{ now()->format('F Y') }}</p>
+                    </div>
+                </div>
+            </section>
 
             <nav class="driver-navigation sticky bottom-0 z-30 flex gap-1.5 overflow-x-auto rounded-xl bg-white/95 p-1.5 shadow-[0_-6px_20px_rgba(15,23,42,0.08)] ring-1 ring-gray-100 backdrop-blur lg:static lg:grid lg:grid-cols-6 lg:overflow-visible lg:bg-white lg:shadow-sm"><a href="{{ route('driver.dashboard') }}" class="min-w-[76px] shrink-0 rounded-lg bg-emerald-50 px-2 py-2 text-center text-[10px] font-semibold text-emerald-700 lg:min-w-0"><i class="fas fa-truck mb-0.5 block text-sm"></i>Deliveries</a><a href="{{ route('driver.analytics') }}" class="min-w-[76px] shrink-0 rounded-lg px-2 py-2 text-center text-[10px] font-semibold text-gray-500 hover:bg-gray-50 lg:min-w-0"><i class="fas fa-chart-column mb-0.5 block text-sm"></i>Analytics</a><a href="{{ route('driver.schedule') }}" class="min-w-[76px] shrink-0 rounded-lg px-2 py-2 text-center text-[10px] font-semibold text-gray-500 hover:bg-gray-50 lg:min-w-0"><i class="fas fa-calendar mb-0.5 block text-sm"></i>Schedule</a><a href="{{ route('driver.history') }}" class="min-w-[76px] shrink-0 rounded-lg px-2 py-2 text-center text-[10px] font-semibold text-gray-500 hover:bg-gray-50 lg:min-w-0"><i class="fas fa-clock-rotate-left mb-0.5 block text-sm"></i>History</a><a href="{{ route('driver.messages') }}" class="relative min-w-[76px] shrink-0 rounded-lg px-2 py-2 text-center text-[10px] font-semibold text-gray-500 hover:bg-gray-50 lg:min-w-0"><i class="fas fa-message mb-0.5 block text-sm"></i>Messages @if(auth()->user()->notifications()->where('is_read', false)->exists())<span class="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-orange-500" aria-label="Unread messages"></span>@endif</a><form method="POST" action="{{ route('logout') }}" class="contents"><button type="submit" class="min-h-[44px] min-w-[76px] shrink-0 rounded-lg px-2 py-2 text-center text-[10px] font-semibold text-gray-500 transition hover:bg-red-50 hover:text-red-600 lg:min-w-0"><i class="fas fa-sign-out-alt mb-0.5 block text-sm"></i>Logout</button></form></nav>
         </section>
+        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
         <script>
+            const riderDestinationMaps = new Map();
+            const mapboxPublicToken = @json(config('services.mapbox.public_access_token'));
+            const riderVehicleSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="42" height="42" viewBox="0 0 42 42"><circle cx="21" cy="21" r="19" fill="#047857" stroke="#ffffff" stroke-width="3"/><path d="M10 15.5h14a2 2 0 0 1 2 2v2h3.2a2 2 0 0 1 1.6.8l2.4 3.2c.3.4.5.9.5 1.4v3.6a1.5 1.5 0 0 1-1.5 1.5H31a4 4 0 0 1-7.8 0h-4.4a4 4 0 0 1-7.8 0H10a1.5 1.5 0 0 1-1.5-1.5V17a1.5 1.5 0 0 1 1.5-1.5Zm16 6v3h5.2l-1.8-2.4a1.5 1.5 0 0 0-1.2-.6H26Z" fill="#ffffff"/><circle cx="15" cy="30" r="2" fill="#064e3b"/><circle cx="27" cy="30" r="2" fill="#064e3b"/></svg>';
+
+            function createRiderVehicleIcon() {
+                return L.divIcon({
+                    className: '',
+                    html: riderVehicleSvg,
+                    iconSize: [42, 42],
+                    iconAnchor: [21, 21],
+                });
+            }
+
+            function addBaseMapTiles(map) {
+                const openStreetMapUrl = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+                const openStreetMapAttribution = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>';
+                const tileLayer = mapboxPublicToken
+                    ? L.tileLayer('https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/256/{z}/{x}/{y}?access_token=' + encodeURIComponent(mapboxPublicToken), {
+                        maxZoom: 22,
+                        attribution: '&copy; <a href="https://www.mapbox.com/about/maps/">Mapbox</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+                    })
+                    : L.tileLayer(openStreetMapUrl, { maxZoom: 19, attribution: openStreetMapAttribution });
+
+                if (mapboxPublicToken) {
+                    let fallbackAdded = false;
+                    tileLayer.on('tileerror', function () {
+                        if (fallbackAdded) return;
+                        fallbackAdded = true;
+                        map.removeLayer(tileLayer);
+                        L.tileLayer(openStreetMapUrl, {
+                            maxZoom: 19,
+                            attribution: openStreetMapAttribution,
+                        }).addTo(map);
+                    });
+                }
+
+                tileLayer.addTo(map);
+            }
+
+            function readCoordinates(latitude, longitude) {
+                if (latitude === '' || longitude === '') return null;
+                const lat = Number(latitude);
+                const lng = Number(longitude);
+                if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+                return [lat, lng];
+            }
+
+            function initRiderDestinationMaps() {
+                if (!window.L) {
+                    document.querySelectorAll('[data-route-info]').forEach(function (info) {
+                        info.textContent = 'The map library could not be loaded. Refresh the page to try again.';
+                    });
+                    return;
+                }
+                document.querySelectorAll('[data-rider-destination-map]').forEach(function (element) {
+                    if (element.dataset.mapReady) return;
+
+                    const destination = readCoordinates(element.dataset.latitude, element.dataset.longitude);
+                    const riderLocation = readCoordinates(element.dataset.riderLatitude, element.dataset.riderLongitude);
+                    const form = element.parentElement.querySelector('[data-location-form]');
+                    if (!form) return;
+
+                    const initialCenter = riderLocation || destination || [12.8797, 121.7740];
+                    const map = L.map(element).setView(initialCenter, riderLocation || destination ? 14 : 6);
+                    addBaseMapTiles(map);
+                    if (destination) {
+                        L.marker(destination).addTo(map).bindPopup('Delivery destination<br>' + element.dataset.address);
+                    }
+                    element.dataset.mapReady = 'true';
+                    riderDestinationMaps.set(form.dataset.shipmentId, {
+                        map: map,
+                        destination: destination,
+                        riderMarker: null,
+                        route: null,
+                        trackingLine: null,
+                        lastRouteRequestAt: 0,
+                        routeRequestId: 0,
+                        hasFitLocations: false,
+                    });
+                    if (riderLocation) updateRiderPosition(form.dataset.shipmentId, riderLocation);
+                    window.setTimeout(function () { map.invalidateSize(); }, 100);
+                });
+            }
+
+            function updateRiderRoute(shipmentId, riderLocation) {
+                const destinationMap = riderDestinationMaps.get(shipmentId);
+                if (!destinationMap || !destinationMap.destination) return;
+
+                if (destinationMap.trackingLine) {
+                    destinationMap.trackingLine.setLatLngs([riderLocation, destinationMap.destination]);
+                } else {
+                    destinationMap.trackingLine = L.polyline([riderLocation, destinationMap.destination], {
+                        color: '#f97316',
+                        weight: 5,
+                        opacity: 0.95,
+                        dashArray: '8 7',
+                    }).addTo(destinationMap.map);
+                }
+
+                const visibleBounds = L.latLngBounds([riderLocation, destinationMap.destination]);
+                if (destinationMap.route) visibleBounds.extend(destinationMap.route.getBounds());
+                destinationMap.map.fitBounds(
+                    visibleBounds.pad(0.15),
+                    { maxZoom: 15, animate: false }
+                );
+
+                const canRequestRoute = Date.now() - destinationMap.lastRouteRequestAt >= 30000;
+
+                const routeInfo = document.querySelector('[data-location-form][data-shipment-id="' + shipmentId + '"]')
+                    ?.closest('.rounded-xl')?.querySelector('[data-route-info]');
+                if (routeInfo) {
+                    routeInfo.textContent = destinationMap.route
+                        ? 'Live tracking line updated · refreshing road route…'
+                        : 'Live tracking line to destination · calculating road route…';
+                }
+
+                if (!canRequestRoute) return;
+
+                destinationMap.lastRouteRequestAt = Date.now();
+                const requestId = ++destinationMap.routeRequestId;
+                const origin = riderLocation[1] + ',' + riderLocation[0];
+                const destination = destinationMap.destination[1] + ',' + destinationMap.destination[0];
+                const url = 'https://router.project-osrm.org/route/v1/driving/' + origin + ';' + destination + '?overview=full&geometries=geojson';
+
+                fetch(url).then(function (response) {
+                    if (!response.ok) throw new Error('Route request failed (' + response.status + ').');
+                    return response.json();
+                }).then(function (data) {
+                    if (requestId !== destinationMap.routeRequestId) return;
+                    if (data.code !== 'Ok' || !data.routes || !data.routes.length) {
+                        throw new Error('A driving route is not available for this location.');
+                    }
+
+                    if (destinationMap.route) destinationMap.map.removeLayer(destinationMap.route);
+                    destinationMap.route = L.geoJSON(data.routes[0].geometry, {
+                        style: { color: '#2563eb', weight: 5, opacity: 0.85 },
+                    }).addTo(destinationMap.map);
+                    const route = data.routes[0];
+                    const routeBounds = destinationMap.route.getBounds();
+                    if (routeBounds.isValid()) {
+                        routeBounds.extend(destinationMap.riderMarker.getLatLng());
+                        routeBounds.extend(destinationMap.destination);
+                        destinationMap.map.fitBounds(routeBounds.pad(0.15), { maxZoom: 15, animate: false });
+                    }
+                    const etaMinutes = Math.round(route.duration / 60);
+                    const distanceKm = (route.distance / 1000).toFixed(1);
+                    if (routeInfo) routeInfo.textContent = 'Route to destination: ' + distanceKm + ' km · about ' + etaMinutes + ' min by road.';
+                    destinationMap.hasFitLocations = true;
+                }).catch(function (error) {
+                    if (requestId !== destinationMap.routeRequestId) return;
+                    const routeInfo = document.querySelector('[data-location-form][data-shipment-id="' + shipmentId + '"]')
+                        ?.closest('.rounded-xl')?.querySelector('[data-route-info]');
+                    if (routeInfo) routeInfo.textContent = 'Showing the live tracking line; the road route could not be loaded.';
+                    console.warn('Unable to load rider route:', error);
+                });
+            }
+
+            function updateRiderPosition(shipmentId, location) {
+                const destinationMap = riderDestinationMaps.get(shipmentId);
+                if (!destinationMap) return;
+
+                if (!destinationMap.riderMarker) {
+                    destinationMap.riderMarker = L.marker(location, {
+                        icon: createRiderVehicleIcon(),
+                        title: 'Your current location',
+                        zIndexOffset: 1000,
+                    }).addTo(destinationMap.map).bindPopup('Your current location');
+                } else {
+                    destinationMap.riderMarker.setLatLng(location);
+                }
+
+                if (destinationMap.destination) {
+                    updateRiderRoute(shipmentId, location);
+                } else {
+                    destinationMap.map.setView(location, 15);
+                    const routeInfo = document.querySelector('[data-location-form][data-shipment-id="' + shipmentId + '"]')
+                        ?.closest('.rounded-xl')?.querySelector('[data-route-info]');
+                    if (routeInfo) routeInfo.textContent = 'Your location is shown, but the delivery destination could not be mapped.';
+                }
+            }
+
             document.getElementById('availability-toggle')?.addEventListener('change', function () {
                 document.getElementById('availability-label').textContent = this.checked ? 'Online' : 'Offline';
             });
+            initRiderDestinationMaps();
             document.querySelectorAll('[data-location]').forEach(function (button) {
                 button.addEventListener('click', function () {
                     const form = button.closest('form');
-                    if (!navigator.geolocation) return;
+                    const status = form.closest('.rounded-xl')?.querySelector('[data-location-status]');
+                    if (!navigator.geolocation) {
+                        if (status) status.textContent = 'This browser does not support GPS location sharing.';
+                        return;
+                    }
                     navigator.geolocation.getCurrentPosition(function (position) {
-                        form.querySelector('[name="latitude"]').value = position.coords.latitude;
-                        form.querySelector('[name="longitude"]').value = position.coords.longitude;
+                        const location = [position.coords.latitude, position.coords.longitude];
+                        form.querySelector('[name="latitude"]').value = location[0];
+                        form.querySelector('[name="longitude"]').value = location[1];
+                        updateRiderPosition(form.dataset.shipmentId, location);
                         button.innerHTML = '<i class="fas fa-check mr-1"></i>Location ready';
-                    });
+                    }, function (error) {
+                        if (status) status.textContent = error.code === error.PERMISSION_DENIED
+                            ? 'Location permission was denied. Allow location access in your browser settings.'
+                            : 'Could not get your location. Check GPS signal and try again.';
+                    }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
                 });
             });
             document.querySelectorAll('[data-location-form]').forEach(function (form) {
@@ -112,22 +382,28 @@
                         return;
                     }
 
-                    if (!navigator.geolocation) return;
                     event.preventDefault();
                     if (submitButton) {
                         submitButton.disabled = true;
                         submitButton.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>Getting location...';
                     }
+                    if (!navigator.geolocation) {
+                        if (status) status.textContent = 'This browser does not support GPS location sharing.';
+                        if (submitButton) submitButton.disabled = false;
+                        return;
+                    }
                     navigator.geolocation.getCurrentPosition(function (position) {
                         latitude.value = position.coords.latitude;
                         longitude.value = position.coords.longitude;
                         form.submit();
-                    }, function () {
+                    }, function (error) {
                         if (submitButton) {
                             submitButton.disabled = false;
                             submitButton.innerHTML = '<i class="fas fa-share mr-1"></i>Share update';
                         }
-                        if (status) status.textContent = 'Location unavailable; allow access or use the update without GPS';
+                        if (status) status.textContent = error.code === error.PERMISSION_DENIED
+                            ? 'Location permission was denied. Allow location access before sharing delivery updates.'
+                            : 'Could not get your location. Check GPS signal and try again.';
                     }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 });
                 });
 
@@ -138,8 +414,11 @@
 
                 navigator.geolocation.watchPosition(function (position) {
                     latestPosition = position;
-                    form.querySelector('[name="latitude"]').value = position.coords.latitude;
-                    form.querySelector('[name="longitude"]').value = position.coords.longitude;
+                    const latitude = position.coords.latitude;
+                    const longitude = position.coords.longitude;
+                    form.querySelector('[name="latitude"]').value = latitude;
+                    form.querySelector('[name="longitude"]').value = longitude;
+                    updateRiderPosition(shipmentId, [latitude, longitude]);
                     const now = Date.now();
                     if (now - lastSent < 15000) return;
                     lastSent = now;
@@ -155,13 +434,16 @@
                             longitude: position.coords.longitude,
                         }),
                     }).then(function (response) {
-                        if (response.ok && status) status.textContent = 'Sharing live location';
+                        if (!response.ok) throw new Error('Location update rejected (' + response.status + ').');
+                        if (status) status.textContent = 'Sharing live location';
                     }).catch(function () {
-                        if (status) status.textContent = 'Location update failed; retrying';
+                        if (status) status.textContent = 'Live location update failed. Retrying when GPS updates again.';
                     });
-                }, function () {
-                    if (status) status.textContent = 'Allow location access to share your live pin';
-                }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 });
+                }, function (error) {
+                    if (status) status.textContent = error.code === error.PERMISSION_DENIED
+                        ? 'Allow location access in your browser settings to share your live pin.'
+                        : 'GPS signal is unavailable. Live location sharing will retry.';
+                }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
             });
         </script>
         @else

@@ -2,16 +2,19 @@
 
 namespace App\Http\Controllers;
 
+use App\Events\RiderLocationUpdated;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use App\Models\Shipment;
 use App\Models\Notification;
+use App\Services\GeocodingService;
 
 class DriverController extends Controller
 {
-    public function dashboard()
+    public function dashboard(GeocodingService $geocoding)
     {
         $user = Auth::user();
         abort_unless($user && $user->role === 'driver', 403);
@@ -20,20 +23,40 @@ class DriverController extends Controller
 
         $driverName = $user->name;
         $driverAvailable = (bool) $user->driver_available;
-        $activeDeliveries = $this->shipmentsFor($user)->whereIn('status', ['shipped', 'in_transit', 'out_for_delivery', 'to_receive'])->get();
+        $completedStatuses = ['delivered', 'completed'];
+        $performanceMetrics = [
+            'completed' => $this->shipmentsFor($user)->whereIn('status', $completedStatuses)->count(),
+            'active' => $this->shipmentsFor($user)->whereIn('status', ['shipped', 'ready_for_pickup', 'in_transit', 'out_for_delivery'])->count(),
+            'completedThisMonth' => $this->shipmentsFor($user)
+                ->whereIn('status', $completedStatuses)
+                ->whereBetween('updated_at', [now()->startOfMonth(), now()->endOfMonth()])
+                ->count(),
+        ];
+        $activeDeliveries = $this->shipmentsFor($user)->whereIn('status', ['in_transit', 'out_for_delivery'])->get();
+        foreach ($activeDeliveries as $delivery) {
+            $geocoding->populateOrderCoordinates($delivery->order);
+        }
         $availableDeliveries = Shipment::with('order')->whereNull('driver_id')->whereIn('status', ['shipped', 'ready_for_pickup'])->latest()->get();
 
-        return view('driver.dashboard', compact('application', 'driverName', 'driverAvailable', 'activeDeliveries', 'availableDeliveries'));
+        return view('driver.dashboard', compact('application', 'driverName', 'driverAvailable', 'activeDeliveries', 'availableDeliveries', 'performanceMetrics'));
     }
 
     public function claim(Shipment $shipment)
     {
         $user = $this->approvedDriver();
 
-        $claimed = Shipment::whereKey($shipment->id)
-            ->whereNull('driver_id')
-            ->whereIn('status', ['shipped', 'ready_for_pickup'])
-            ->update(['driver_id' => $user->id, 'status' => 'in_transit']);
+        $claimed = DB::transaction(function () use ($shipment, $user) {
+            $claimed = Shipment::whereKey($shipment->id)
+                ->whereNull('driver_id')
+                ->whereIn('status', ['shipped', 'ready_for_pickup'])
+                ->update(['driver_id' => $user->id, 'status' => 'in_transit']);
+
+            if ($claimed) {
+                $shipment->order()->update(['status' => 'in_transit']);
+            }
+
+            return $claimed;
+        });
 
         if (! $claimed) {
             return back()->with('error', 'This delivery was already claimed by another driver.');
@@ -53,9 +76,19 @@ class DriverController extends Controller
         $data = $request->validate([
             'status' => ['required', 'in:in_transit,out_for_delivery,delivered'],
             'location' => ['nullable', 'string', 'max:255'],
-            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
-            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'latitude' => ['required', 'numeric', 'between:-90,90'],
+            'longitude' => ['required', 'numeric', 'between:-180,180'],
         ]);
+
+        $allowedNextStatuses = match ($shipment->status) {
+            'in_transit' => ['in_transit', 'out_for_delivery', 'delivered'],
+            'out_for_delivery' => ['out_for_delivery', 'delivered'],
+            default => [],
+        };
+
+        if (! in_array($data['status'], $allowedNextStatuses, true)) {
+            return back()->with('error', 'Delivery status cannot move backward or change after delivery.');
+        }
 
         $shipment->load('order.items.product');
         $shipment->update(['status' => $data['status']]);
@@ -86,13 +119,24 @@ class DriverController extends Controller
             'longitude' => ['required', 'numeric', 'between:-180,180'],
         ]);
 
-        $shipment->order()->update([
+        $updatedAt = now();
+        $order = $shipment->order;
+        $order->update([
             'driver_latitude' => $data['latitude'],
             'driver_longitude' => $data['longitude'],
-            'driver_location_updated_at' => now(),
+            'driver_location_updated_at' => $updatedAt,
         ]);
 
-        return response()->json(['updated_at' => now()->toIso8601String()]);
+        event(new RiderLocationUpdated(
+            $order,
+            (float) $data['latitude'],
+            (float) $data['longitude'],
+            $shipment->status,
+            $order->current_location,
+            $updatedAt->toIso8601String()
+        ));
+
+        return response()->json(['updated_at' => $updatedAt->toIso8601String()]);
     }
 
     public function analytics()

@@ -70,6 +70,17 @@
                         <label class="block text-sm font-medium text-gray-700">Shop Description</label>
                         <p class="text-gray-900 mt-1 whitespace-pre-wrap">{{ $user->shop_description ?? 'Not provided' }}</p>
                     </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Permit Letter</label>
+                        @if ($user->permit_letter_path)
+                            <a href="{{ asset('storage/' . $user->permit_letter_path) }}" target="_blank" rel="noopener"
+                               class="inline-flex mt-1 items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium">
+                                View Permit Letter
+                            </a>
+                        @else
+                            <p class="text-gray-900 mt-1">Not provided</p>
+                        @endif
+                    </div>
                 </div>
             </div>
 

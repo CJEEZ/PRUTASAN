@@ -240,7 +240,7 @@
                                             {{ $contact['avatar'] }}
                                         </div>
                                     @endif
-                                    <span class="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white {{ $contact['status'] === 'online' ? 'bg-emerald-500' : 'bg-amber-400' }}"></span>
+                                    <span class="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white {{ $contact['status'] === 'online' ? 'bg-emerald-500' : 'bg-black' }}"></span>
                                 </div>
                                 <div class="min-w-0 flex-1">
                                     <div class="flex items-center justify-between gap-2">
@@ -535,7 +535,7 @@
                     const dot = item.querySelector('span.absolute');
                     if (dot) {
                         dot.classList.toggle('bg-emerald-500', presence.status === 'online');
-                        dot.classList.toggle('bg-amber-400', presence.status !== 'online');
+                        dot.classList.toggle('bg-black', presence.status !== 'online');
                     }
                     const status = document.querySelector('[data-profile-status]');
                     if (status && item.classList.contains('ring-1')) status.textContent = item.dataset.role + ' • ' + (presence.status === 'online' ? 'Online now' : (presence.away_minutes ? 'Away for ' + presence.away_minutes + ' min' : 'Away'));
@@ -582,7 +582,7 @@
             newItem.dataset.avatarImage = avatarImage;
             newItem.dataset.threadMessages = '[]';
             newItem.className = 'flex w-full items-center gap-3 rounded-2xl bg-white px-3 py-3 text-left shadow-sm ring-1 ring-emerald-100 transition';
-            newItem.innerHTML = '<div class="relative">' + (avatarImage ? '<img src="' + avatarImage + '" alt="' + name + '" class="h-11 w-11 rounded-full object-cover">' : '<div class="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-emerald-600 to-green-500 text-xs font-bold text-white">' + avatar + '</div>') + '<span class="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white bg-emerald-500"></span></div><div class="min-w-0 flex-1"><div class="flex items-center justify-between gap-2"><p class="truncate text-sm font-semibold text-slate-800">' + name + '</p></div><p class="truncate text-xs text-slate-500">' + role + '</p></div>';
+            newItem.innerHTML = '<div class="relative">' + (avatarImage ? '<img src="' + avatarImage + '" alt="' + name + '" class="h-11 w-11 rounded-full object-cover">' : '<div class="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-emerald-600 to-green-500 text-xs font-bold text-white">' + avatar + '</div>') + '<span class="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white bg-black"></span></div><div class="min-w-0 flex-1"><div class="flex items-center justify-between gap-2"><p class="truncate text-sm font-semibold text-slate-800">' + name + '</p></div><p class="truncate text-xs text-slate-500">' + role + '</p></div>';
 
             newItem.addEventListener('click', function () {
                 setRecipient(this);

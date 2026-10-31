@@ -33,7 +33,7 @@
         <!-- Request Form -->
         @if ($user->seller_status === null || $user->seller_status === 'rejected')
             <div id="resubmit-form" class="bg-white rounded-lg shadow-lg p-6 sm:p-8">
-                <form method="POST" action="{{ route('seller.approval.store') }}" class="space-y-6">
+                <form method="POST" action="{{ route('seller.approval.store') }}" enctype="multipart/form-data" class="space-y-6">
                     @csrf
 
                     <!-- Shop Name -->
@@ -70,6 +70,21 @@
                         <textarea id="shop_description" name="shop_description" rows="5" placeholder="Tell us about your shop and products..." required
                                   class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500">{{ old('shop_description', $user->shop_description) }}</textarea>
                         @error('shop_description')
+                            <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <!-- Permit Letter -->
+                    <div>
+                        <label for="permit_letter" class="block text-sm font-semibold text-gray-700 mb-2">Permit Letter</label>
+                        <p class="text-sm text-gray-500 mb-2">Upload a PDF, JPG, JPEG, or PNG file (maximum 5 MB).</p>
+                        @if ($user->permit_letter_path)
+                            <a href="{{ asset('storage/' . $user->permit_letter_path) }}" target="_blank" rel="noopener" class="inline-block mb-3 text-sm font-medium text-orange-600 hover:text-orange-700">View current permit letter</a>
+                        @endif
+                        <input type="file" id="permit_letter" name="permit_letter" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                               @if (!$user->permit_letter_path) required @endif
+                               class="w-full px-4 py-3 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-orange-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-orange-50 file:text-orange-700">
+                        @error('permit_letter')
                             <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
                         @enderror
                     </div>

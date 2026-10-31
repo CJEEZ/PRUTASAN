@@ -103,8 +103,47 @@ class Order extends Model
         'completed',
     ];
 
+    public const RIDER_STATUSES = [
+        'in_transit',
+        'out_for_delivery',
+        'to_receive',
+        'delivered',
+        'completed',
+    ];
+
     public function isTrackable(): bool
     {
-        return in_array($this->status, self::TRACKABLE_STATUSES, true);
+        if (! in_array($this->status, self::TRACKABLE_STATUSES, true)) {
+            return false;
+        }
+
+        if ($this->driver_latitude !== null && $this->driver_longitude !== null) {
+            return true;
+        }
+
+        return $this->trackingHistory()
+            ->whereNotNull('latitude')
+            ->whereNotNull('longitude')
+            ->exists();
+    }
+
+    public function hasRiderHandoff(): bool
+    {
+        return $this->shipment?->driver_id !== null
+            || in_array($this->status, self::RIDER_STATUSES, true)
+            || in_array($this->shipment?->status, self::RIDER_STATUSES, true);
+    }
+
+    public function canSellerUpdateStatus(): bool
+    {
+        return ! $this->hasRiderHandoff()
+            && ! in_array($this->status, ['cancelled', 'delivered', 'completed'], true);
+    }
+
+    public function sellerVisibleStatus(): string
+    {
+        return $this->hasRiderHandoff()
+            ? ($this->shipment?->status ?? $this->status)
+            : $this->status;
     }
 }
