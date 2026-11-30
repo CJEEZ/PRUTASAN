@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use App\Services\GeocodingService;
+use App\Services\OrientalMindoroLocationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -12,7 +13,7 @@ class TrackingController extends Controller
     /**
      * Show the tracking page for a specific order.
      */
-    public function show(Order $order, GeocodingService $geocoding)
+    public function show(Order $order, GeocodingService $geocoding, OrientalMindoroLocationService $locations)
     {
         // Check if user owns this order or is an admin
         if (Auth::guest() && session('public_tracking_order_id') !== $order->getKey()) {
@@ -52,15 +53,25 @@ class TrackingController extends Controller
             $order->postal_code
         ));
 
-        // Check if we have location data for map
-        $hasLocation = $order->latitude !== null && $order->longitude !== null;
-        $hasDriverLocation = ($order->driver_latitude !== null && $order->driver_longitude !== null)
-            || (bool) $latestDriverLocation;
-        $driverLatitude = $order->driver_latitude ?? $latestDriverLocation?->latitude;
-        $driverLongitude = $order->driver_longitude ?? $latestDriverLocation?->longitude;
+        // Only use coordinates within the delivery region.
+        $hasLocation = $locations->containsCoordinates($order->latitude, $order->longitude);
+        $destinationLatitude = $hasLocation ? (float) $order->latitude : null;
+        $destinationLongitude = $hasLocation ? (float) $order->longitude : null;
+        if ($locations->containsCoordinates($order->driver_latitude, $order->driver_longitude)) {
+            $driverLatitude = $order->driver_latitude;
+            $driverLongitude = $order->driver_longitude;
+        } else {
+            $driverLatitude = $latestDriverLocation?->latitude;
+            $driverLongitude = $latestDriverLocation?->longitude;
+        }
+        $hasDriverLocation = $locations->containsCoordinates($driverLatitude, $driverLongitude);
+        if (! $hasDriverLocation) {
+            $driverLatitude = null;
+            $driverLongitude = null;
+        }
 
         // Get status badge info
-        $statusInfo = $this->getStatusInfo($order->status);
+        $statusInfo = $this->getStatusInfo($order->status, $order);
 
         return view('tracking.show', [
             'order' => $order,
@@ -69,6 +80,9 @@ class TrackingController extends Controller
             'fullAddress' => $fullAddress,
             'hasLocation' => $hasLocation,
             'hasDriverLocation' => $hasDriverLocation,
+            'mapBounds' => $locations->mapBounds(),
+            'destinationLatitude' => $destinationLatitude,
+            'destinationLongitude' => $destinationLongitude,
             'statusInfo' => $statusInfo,
             'latestDriverLocation' => $latestDriverLocation,
             'driverLatitude' => $driverLatitude,
@@ -106,7 +120,7 @@ class TrackingController extends Controller
     /**
      * API endpoint for AJAX tracking updates
      */
-    public function getTrackingData(Order $order, GeocodingService $geocoding)
+    public function getTrackingData(Order $order, GeocodingService $geocoding, OrientalMindoroLocationService $locations)
     {
         // Check if user owns this order or is an admin
         if (Auth::guest() && session('public_tracking_order_id') !== $order->getKey()) {
@@ -128,8 +142,20 @@ class TrackingController extends Controller
             ->whereNotNull('latitude')
             ->whereNotNull('longitude')
             ->first();
+        if ($locations->containsCoordinates($order->driver_latitude, $order->driver_longitude)) {
+            $driverLatitude = $order->driver_latitude;
+            $driverLongitude = $order->driver_longitude;
+        } else {
+            $driverLatitude = $latestDriverLocation?->latitude;
+            $driverLongitude = $latestDriverLocation?->longitude;
+        }
+        if (! $locations->containsCoordinates($driverLatitude, $driverLongitude)) {
+            $driverLatitude = null;
+            $driverLongitude = null;
+        }
+        $hasCustomerLocation = $locations->containsCoordinates($order->latitude, $order->longitude);
         $timeline = $this->getTrackingTimeline($order);
-        $statusInfo = $this->getStatusInfo($order->status);
+        $statusInfo = $this->getStatusInfo($order->status, $order);
 
         return response()->json([
             'order_number' => $order->order_number,
@@ -144,14 +170,14 @@ class TrackingController extends Controller
             'timeline' => $timeline,
             'total' => $order->total,
             'items_count' => $order->items->count(),
-            'driver_latitude' => $order->driver_latitude ?? $latestDriverLocation?->latitude,
-            'driver_longitude' => $order->driver_longitude ?? $latestDriverLocation?->longitude,
+            'driver_latitude' => $driverLatitude,
+            'driver_longitude' => $driverLongitude,
             'driver_assigned' => (bool) $shipment?->driver_id,
             'driver_name' => $shipment?->driver?->name,
             'driver_location_updated_at' => $order->driver_location_updated_at?->toIso8601String(),
             'current_location' => $order->current_location,
-            'customer_latitude' => $order->latitude,
-            'customer_longitude' => $order->longitude,
+            'customer_latitude' => $hasCustomerLocation ? (float) $order->latitude : null,
+            'customer_longitude' => $hasCustomerLocation ? (float) $order->longitude : null,
             'driver_updated_at' => $order->driver_location_updated_at?->toIso8601String(),
         ]);
     }
@@ -168,7 +194,7 @@ class TrackingController extends Controller
             'status' => 'placed',
             'label' => 'Order Placed',
             'description' => 'Your order has been confirmed',
-            'timestamp' => $order->created_at->format('Y-m-d H:i'),
+            'timestamp' => $order->created_at->copy()->setTimezone('Asia/Manila')->format('Y-m-d H:i'),
             'completed' => true,
             'icon' => 'check-circle',
         ];
@@ -179,7 +205,7 @@ class TrackingController extends Controller
                 'status' => 'confirmed',
                 'label' => 'Order Confirmed',
                 'description' => 'Seller confirmed your order',
-                'timestamp' => $order->updated_at->format('Y-m-d H:i'),
+                'timestamp' => $order->updated_at->copy()->setTimezone('Asia/Manila')->format('Y-m-d H:i'),
                 'completed' => true,
                 'icon' => 'check-circle',
             ];
@@ -188,11 +214,15 @@ class TrackingController extends Controller
         if (in_array($order->status, ['preparing', 'ready_for_pickup'])) {
             $timeline[] = [
                 'status' => $order->status,
-                'label' => $order->status === 'ready_for_pickup' ? 'To Ship' : 'Preparing',
+                'label' => $order->status === 'ready_for_pickup'
+                    ? ($order->isFarmPickup() ? 'Ready for Farm Pickup' : 'Ready to Ship')
+                    : 'Preparing',
                 'description' => $order->status === 'ready_for_pickup'
-                    ? 'Your order is packed and ready for rider pickup'
+                    ? ($order->isFarmPickup()
+                        ? 'The seller marked your order ready for farm pickup.'
+                        : 'The seller marked your order ready to ship.')
                     : 'Seller accepted your order and is preparing it',
-                'timestamp' => $order->updated_at->format('Y-m-d H:i'),
+                'timestamp' => $order->updated_at->copy()->setTimezone('Asia/Manila')->format('Y-m-d H:i'),
                 'completed' => true,
                 'icon' => $order->status === 'ready_for_pickup' ? 'box' : 'box-open',
             ];
@@ -204,7 +234,7 @@ class TrackingController extends Controller
                 'status' => 'packed',
                 'label' => 'Packed',
                 'description' => 'Your items are being packed',
-                'timestamp' => $order->updated_at->format('Y-m-d H:i'),
+                'timestamp' => $order->updated_at->copy()->setTimezone('Asia/Manila')->format('Y-m-d H:i'),
                 'completed' => true,
                 'icon' => 'check-circle',
             ];
@@ -217,8 +247,10 @@ class TrackingController extends Controller
                 $timeline[] = [
                     'status' => 'shipped',
                     'label' => 'Shipped',
-                    'description' => 'Your package is on the way',
-                    'timestamp' => $shipment->shipped_at ? $shipment->shipped_at->format('Y-m-d H:i') : $order->updated_at->format('Y-m-d H:i'),
+                    'description' => 'The seller marked your order as shipped.',
+                    'timestamp' => $shipment->shipped_at
+                        ? $shipment->shipped_at->copy()->setTimezone('Asia/Manila')->format('Y-m-d H:i')
+                        : $order->updated_at->copy()->setTimezone('Asia/Manila')->format('Y-m-d H:i'),
                     'completed' => true,
                     'icon' => 'check-circle',
                     'carrier' => $shipment->carrier,
@@ -231,7 +263,7 @@ class TrackingController extends Controller
                 $timeline[] = [
                     'status' => 'in_transit',
                     'label' => 'In Transit',
-                    'description' => 'Package is in transit to your location',
+                    'description' => 'The seller marked your order as in transit.',
                     'timestamp' => null,
                     'completed' => in_array($order->status, ['out_for_delivery', 'to_receive', 'delivered']),
                     'icon' => 'truck',
@@ -244,7 +276,7 @@ class TrackingController extends Controller
                 $timeline[] = [
                     'status' => 'out_for_delivery',
                     'label' => $order->status === 'to_receive' ? 'To Receive - Arriving Soon!' : 'Out for Delivery',
-                    'description' => $order->status === 'to_receive' ? 'Your package is arriving soon - track live location' : 'Driver is on the way to deliver your package',
+                    'description' => $order->status === 'to_receive' ? 'Your package is arriving soon - track live location' : 'The seller marked your order as out for delivery.',
                     'timestamp' => null,
                     'completed' => $order->status === 'delivered',
                     'icon' => $order->status === 'to_receive' ? 'location-dot' : 'location-dot',
@@ -258,7 +290,7 @@ class TrackingController extends Controller
                 'status' => 'delivered',
                 'label' => 'Delivered',
                 'description' => 'Your package has been delivered',
-                'timestamp' => $order->updated_at->format('Y-m-d H:i'),
+                'timestamp' => $order->updated_at->copy()->setTimezone('Asia/Manila')->format('Y-m-d H:i'),
                 'completed' => true,
                 'icon' => 'check-circle',
             ];
@@ -270,7 +302,7 @@ class TrackingController extends Controller
                 'status' => 'return_requested',
                 'label' => 'Return Requested',
                 'description' => 'You have requested a return',
-                'timestamp' => $order->updated_at->format('Y-m-d H:i'),
+                'timestamp' => $order->updated_at->copy()->setTimezone('Asia/Manila')->format('Y-m-d H:i'),
                 'completed' => false,
                 'icon' => 'undo',
             ];
@@ -282,7 +314,7 @@ class TrackingController extends Controller
                 'status' => 'cancelled',
                 'label' => 'Order Cancelled',
                 'description' => 'Your order has been cancelled',
-                'timestamp' => $order->updated_at->format('Y-m-d H:i'),
+                'timestamp' => $order->updated_at->copy()->setTimezone('Asia/Manila')->format('Y-m-d H:i'),
                 'completed' => true,
                 'icon' => 'times-circle',
             ];
@@ -294,7 +326,7 @@ class TrackingController extends Controller
     /**
      * Get status info for display
      */
-    private function getStatusInfo(string $status): array
+    private function getStatusInfo(string $status, ?Order $order = null): array
     {
         $statusMap = [
             'pending' => [
@@ -313,7 +345,7 @@ class TrackingController extends Controller
                 'label' => 'To Ship',
                 'color' => 'blue',
                 'icon' => 'box',
-                'description' => 'Your order is packed and ready for rider pickup',
+                'description' => 'Your order is ready for its selected delivery or pickup method',
             ],
             'confirmed' => [
                 'label' => 'Confirmed',
@@ -349,7 +381,7 @@ class TrackingController extends Controller
                 'label' => 'Out for Delivery',
                 'color' => 'indigo',
                 'icon' => 'location-dot',
-                'description' => 'Driver is heading to your location',
+                'description' => 'The seller marked your order as out for delivery',
             ],
             'to_receive' => [
                 'label' => 'To Receive',
@@ -376,6 +408,10 @@ class TrackingController extends Controller
                 'description' => 'Order cancelled',
             ],
         ];
+
+        if ($order?->isFarmPickup() && $status === 'ready_for_pickup') {
+            $statusMap[$status]['label'] = 'Ready for Farm Pickup';
+        }
 
         return $statusMap[$status] ?? [
             'label' => ucfirst(str_replace('_', ' ', $status)),

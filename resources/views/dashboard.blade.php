@@ -4,35 +4,24 @@
 <div class="pt-0">
 
     <!-- Hero Banner Section -->
-    <div class="rounded-2xl bg-orange-600 text-white py-8 sm:py-10 md:py-12 mb-0 shadow-lg">
-        <div class="w-full mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-6 md:flex-row md:gap-8 items-center justify-between">
+    <div class="relative isolate overflow-hidden rounded-2xl bg-emerald-900 py-8 text-white shadow-lg sm:py-10 md:py-12">
+        <div aria-hidden="true" class="pointer-events-none absolute inset-0 z-0 overflow-hidden">
+            <video autoplay loop muted playsinline preload="metadata"
+                   poster="{{ asset('Screenshot 2026-07-04 102403.png') }}"
+                   class="hero-background-video absolute inset-0 h-full w-full object-cover object-center">
+                <source src="{{ asset('video/hero-fruits.mp4') }}" type="video/mp4">
+                <img src="{{ asset('Screenshot 2026-07-04 102403.png') }}" alt="">
+            </video>
+            <div class="absolute inset-0 bg-emerald-900/65"></div>
+        </div>
+        <div class="relative z-10 mx-auto flex w-full flex-col items-center justify-between gap-6 px-4 sm:px-6 md:flex-row md:gap-8 lg:px-8">
             <div class="md:w-1/2 space-y-4 text-center md:text-left">
                 <h1 class="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight leading-snug">
-                    Fresh Seasonal Fruits
+                    Fresh Local Fruits
                 </h1>
                 <p class="text-base sm:text-lg font-light text-white text-opacity-95 max-w-lg mx-auto md:mx-0">
                     Delivered straight from the farms of Victoria, Oriental Mindoro. Experience the sweetest, freshest tropical fruits at your doorstep!
                 </p>
-                <div class="flex flex-wrap justify-start gap-1 pt-2 sm:gap-2 sm:pt-3">
-                    <!-- Quick Access Buttons (responsive sizes) -->
-                    <div class="flex h-12 w-12 flex-col items-center justify-center rounded-lg bg-orange-500 p-1 text-center shadow-md sm:h-16 sm:w-16 md:h-20 md:w-20">
-                        <span class="text-lg sm:text-xl">🥭</span><span class="mt-0.5 text-[8px] font-medium sm:text-[9px]">All Fruits</span>
-                    </div>
-                    <div class="flex h-12 w-12 flex-col items-center justify-center rounded-lg bg-orange-500 p-1 text-center shadow-md sm:h-16 sm:w-16 md:h-20 md:w-20">
-                        <span class="text-lg sm:text-xl">🍌</span><span class="mt-0.5 text-[8px] font-medium sm:text-[9px]">Tropical</span>
-                    </div>
-                    <div class="flex h-12 w-12 flex-col items-center justify-center rounded-lg bg-orange-500 p-1 text-center shadow-md sm:h-16 sm:w-16 md:h-20 md:w-20">
-                        <span class="text-lg sm:text-xl">🥥</span><span class="mt-0.5 text-[8px] font-medium sm:text-[9px]">Seasonal</span>
-                    </div>
-                </div>
-            </div>
-            <div class="w-full md:w-1/2 mt-2 md:mt-0 md:pl-8 relative">
-                <!-- Image for the hero section (responsive heights) -->
-                <div class="w-full h-36 sm:h-48 md:h-64 rounded-xl overflow-hidden shadow-2xl">
-                    <img src="{{ asset('Screenshot 2026-07-04 102403.png') }}"
-                         alt="Fresh tropical fruits"
-                         class="w-full h-full object-cover object-center">
-                </div>
             </div>
         </div>
     </div>

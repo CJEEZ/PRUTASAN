@@ -1,2 +1,13 @@
 User-agent: *
-Disallow:
+Allow: /
+Disallow: /admin
+Disallow: /dashboard
+Disallow: /seller
+Disallow: /profile
+Disallow: /cart
+Disallow: /checkout
+Disallow: /driver
+Disallow: /tracking
+Disallow: /login
+Disallow: /register
+Sitemap: https://fruitexpress.shop/sitemap.xml

@@ -50,7 +50,7 @@
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700">Account Created</label>
-                    <p class="text-gray-900 mt-1">{{ $user->created_at->format('M d, Y H:i A') }}</p>
+                    <p class="text-gray-900 mt-1">{{ $user->created_at->copy()->setTimezone('Asia/Manila')->format('M d, Y H:i A') }}</p>
                 </div>
             </div>
 

@@ -19,10 +19,10 @@
                                         <div>
                                             <div class="flex items-center gap-3">
                                                 <h4 class="font-semibold text-gray-800">Order #{{ $order->order_number }}</h4>
-                                                @php $customerStatusLabels = ['pending' => 'Pending', 'preparing' => 'Preparing', 'ready_for_pickup' => 'To Ship', 'packed' => 'To Ship', 'confirmed' => 'To Ship', 'shipped' => 'To Receive', 'in_transit' => 'In Transit', 'out_for_delivery' => 'Out for Delivery', 'to_receive' => 'To Receive', 'delivered' => 'Delivered', 'cancelled' => 'Cancelled']; @endphp
+                                                @php $customerStatusLabels = ['pending' => 'Pending', 'preparing' => 'Preparing', 'ready_for_pickup' => 'To Ship', 'packed' => 'To Ship', 'confirmed' => 'To Ship', 'shipped' => 'Shipped', 'in_transit' => 'In Transit', 'out_for_delivery' => 'Out for Delivery', 'to_receive' => 'To Receive', 'delivered' => 'Delivered', 'cancelled' => 'Cancelled']; @endphp
                                                 <span class="text-xs px-2 py-1 rounded text-white {{ $order->status === 'pending' ? 'bg-yellow-500' : ($order->status === 'cancelled' ? 'bg-red-500' : 'bg-gray-700') }}">{{ $customerStatusLabels[$order->status] ?? ucfirst(str_replace('_', ' ', $order->status)) }}</span>
                                             </div>
-                                            <p class="text-sm text-gray-600 mt-1">{{ $order->created_at->format('Y-m-d H:i') }}</p>
+                                            <p class="text-sm text-gray-600 mt-1">{{ $order->created_at->copy()->setTimezone('Asia/Manila')->format('Y-m-d H:i') }}</p>
                                             @if($order->items->count())
                                                 <p class="text-sm text-gray-700 mt-2">{{ $order->items->first()->product->name ?? 'Item' }} <span class="text-gray-500">x{{ $order->items->first()->quantity ?? 1 }}</span></p>
                                                 <p class="text-xs text-gray-500 mt-1">{{ max(0, $order->items->count() - 1) }} more item(s)</p>
@@ -88,7 +88,7 @@
                             <h4 class="font-semibold text-gray-800">Order #{{ $order->order_number }}</h4>
                             <span class="text-xs px-2 py-1 rounded text-white {{ $order->status === 'pending' ? 'bg-yellow-500' : ($order->status === 'cancelled' ? 'bg-red-500' : 'bg-gray-700') }}">{{ ucfirst($order->status) }}</span>
                         </div>
-                        <p class="text-sm text-gray-600 mt-1">{{ $order->created_at->format('Y-m-d H:i') }}</p>
+                        <p class="text-sm text-gray-600 mt-1">{{ $order->created_at->copy()->setTimezone('Asia/Manila')->format('Y-m-d H:i') }}</p>
                         @if($order->items->count())
                             <p class="text-sm text-gray-700 mt-2">{{ $order->items->first()->product->name ?? 'Item' }} <span class="text-gray-500">x{{ $order->items->first()->quantity ?? 1 }}</span></p>
                             <p class="text-xs text-gray-500 mt-1">{{ max(0, $order->items->count() - 1) }} more item(s)</p>

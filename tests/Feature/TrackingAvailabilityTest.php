@@ -73,6 +73,20 @@ class TrackingAvailabilityTest extends TestCase
             ->assertOk()
             ->assertSee('Order Tracking')
             ->assertSee('id="liveTrackingMap"', false)
+            ->assertSee('relative isolate z-0 order-1 min-w-0 rounded-xl', false)
+            ->assertSee('h-[clamp(18rem,52vh,34rem)]', false)
+            ->assertSee('sm:h-[clamp(24rem,60vh,38rem)]', false)
+            ->assertSee('aria-label="Live map showing the rider and delivery destination"', false)
+            ->assertSee('lg:order-2 lg:col-span-4 lg:col-start-9', false)
+            ->assertDontSee('lg:sticky', false)
+            ->assertSee('lg:col-span-8 lg:grid-cols-3', false)
+            ->assertSee('lg:grid-cols-12', false)
+            ->assertSee('lg:h-[clamp(20rem,55vh,36rem)]', false)
+            ->assertSee('new ResizeObserver(refreshMapLayout)', false)
+            ->assertSee('L_liveMap.invalidateSize({ pan: false })', false)
+            ->assertSee('data-tracking-event', false)
+            ->assertSee('absolute left-7 top-0 bottom-0', false)
+            ->assertSee('flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center', false)
             ->assertDontSee('id="trackingMap"', false)
             ->assertSee('Get delivery directions')
             ->assertSee('destination=13.1631%2C121.2882', false)
@@ -82,6 +96,8 @@ class TrackingAvailabilityTest extends TestCase
             ->assertSee("const isRiderMarker = title === 'Driver Location'", false)
             ->assertSee('function updateLeafletTrackingLine()', false)
             ->assertSee('L_trackingLine = L.polyline(points', false)
+            ->assertSee("gestureHandling: 'cooperative'", false)
+            ->assertSee('L.map(liveEl, { scrollWheelZoom: false })', false)
             ->assertDontSee('maps.googleapis.com/maps/api/js');
 
         $this->assertSame(13.1631, (float) $order->fresh()->latitude);
@@ -287,11 +303,14 @@ class TrackingAvailabilityTest extends TestCase
             ->assertSee('data-longitude="121.2882"', false)
             ->assertSee('data-rider-latitude="14.5995"', false)
             ->assertSee('data-rider-longitude="120.9842"', false)
-            ->assertSee('Showing your last shared position while waiting for live GPS.')
+            ->assertSee('Showing your last shared position. Share an update to refresh it.')
             ->assertSee('function createRiderVehicleIcon()', false)
             ->assertSee("title: 'Your current location'", false)
             ->assertSee('function updateRiderPosition', false)
-            ->assertSee('function updateRiderRoute', false);
+            ->assertSee('function updateRiderRoute', false)
+            ->assertSee('Location will be shared once when you submit an update.')
+            ->assertDontSee('navigator.geolocation.watchPosition', false)
+            ->assertDontSee('driver.shipments.location', false);
     }
 
     public function test_rider_dashboard_geocodes_customer_address_for_the_destination_route(): void

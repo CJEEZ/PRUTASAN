@@ -4,20 +4,24 @@ namespace App\Http\Controllers;
 
 use App\Models\Product;
 use App\Services\CartService;
+use App\Services\ShippingFee;
 use Illuminate\Http\Request;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
 class CartController extends Controller
 {
     protected CartService $cartService;
+    protected ShippingFee $shippingFee;
 
     /**
      * Inject the CartService.
      */
-    public function __construct(CartService $cartService)
+    public function __construct(CartService $cartService, ShippingFee $shippingFee)
     {
         $this->cartService = $cartService;
+        $this->shippingFee = $shippingFee;
         
         // FIX: The global 'auth' middleware has been removed from the CartController
         // to allow guest users to add, view, update, and remove items from the cart,
@@ -64,6 +68,8 @@ class CartController extends Controller
         return view('cart.index', [
             'cartItems' => $cartItems,
             'total' => $total,
+            'shipping' => $cartItems->isEmpty() ? 0 : $this->shippingFee->amount(),
+            'shippingFee' => $this->shippingFee->amount(),
         ]);
     }
     
@@ -76,7 +82,7 @@ class CartController extends Controller
 
 
 
-    public function add(Request $request, Product $product = null): RedirectResponse
+    public function add(Request $request, Product $product = null): RedirectResponse|JsonResponse
     {
         // If Product model binding failed or was not used, validate product_id from the request body
         $productId = $product ? $product->id : $request->input('product_id');
@@ -97,6 +103,10 @@ class CartController extends Controller
         // Fetch product to check stock
         $productModel = Product::find($productId);
         if (! $productModel) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Product not found.'], 404);
+            }
+
             return redirect()->back()->with('error', 'Product not found.');
         }
 
@@ -105,11 +115,25 @@ class CartController extends Controller
         $newQty = $currentQty + $quantity;
 
         if ($productModel->stock !== null && $newQty > $productModel->stock) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => 'Only ' . $productModel->stock . ' item(s) left in stock.',
+                ], 422);
+            }
+
             return redirect()->back()->with('error', 'Only ' . $productModel->stock . ' item(s) left in stock.');
         }
 
         // Add the specified quantity to the existing count
         $this->cartService->add($productId, $quantity);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Item added to cart successfully!',
+                'product_id' => $productModel->id,
+                'quantity' => (int) $this->cartService->getCart()->sum(),
+            ]);
+        }
 
         return redirect()->back()->with('success', 'Item added to cart successfully!');
     }
@@ -124,7 +148,7 @@ class CartController extends Controller
      * Update: Set the quantity of a specific item in the cart.
      */
     // Route: PUT /cart/update/{product} (name: cart.update in web.php)
-    public function update(Request $request, Product $product): RedirectResponse
+    public function update(Request $request, Product $product): RedirectResponse|JsonResponse
     {
         $request->validate([
             'quantity' => 'required|integer|min:0', // 0 quantity will remove the item
@@ -135,12 +159,44 @@ class CartController extends Controller
 
         // Use the dedicated CartService method to set or remove the item
         if ($newQuantity > 0) {
+            if ($product->stock !== null && $newQuantity > $product->stock) {
+                if ($request->expectsJson()) {
+                    return response()->json([
+                        'message' => 'Only ' . $product->stock . ' item(s) left in stock.',
+                    ], 422);
+                }
+
+                return redirect()->back()->with('error', 'Only ' . $product->stock . ' item(s) left in stock.');
+            }
+
             $this->cartService->setQuantity($productId, $newQuantity);
             $message = 'Cart quantity updated successfully.';
         } else {
             // If quantity is 0, remove the item entirely
             $this->cartService->remove($productId);
             $message = 'Item removed from cart.';
+        }
+
+        if ($request->expectsJson()) {
+            $cart = $this->cartService->getCart();
+            $products = Product::whereIn('id', $cart->keys())->get()->keyBy('id');
+            $subtotal = $cart->map(function ($quantity, $id) use ($products) {
+                $cartProduct = $products->get($id);
+
+                return $cartProduct ? (float) $cartProduct->price * (int) $quantity : 0;
+            })->sum();
+            $shipping = $cart->isEmpty() ? 0 : $this->shippingFee->amount();
+
+            return response()->json([
+                'message' => $message,
+                'product_id' => $productId,
+                'quantity' => (int) ($cart->get($productId, 0)),
+                'item_subtotal' => (float) $product->price * (int) ($cart->get($productId, 0)),
+                'subtotal' => $subtotal,
+                'shipping' => $shipping,
+                'total' => $subtotal + $shipping,
+                'count' => (int) $cart->sum(),
+            ]);
         }
 
         return redirect()->route('cart.show')->with('success', $message);

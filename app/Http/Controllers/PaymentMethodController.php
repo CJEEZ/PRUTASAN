@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\PaymentMethod;
 use App\Http\Requests\StorePaymentMethodRequest;
 use App\Http\Requests\UpdatePaymentMethodRequest;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -24,11 +25,17 @@ class PaymentMethodController extends Controller
     public function store(StorePaymentMethodRequest $request)
     {
         $data = $request->validated();
-        $data['user_id'] = Auth::id();
+        $user = Auth::user();
+        $data['user_id'] = $user->id;
         $data['is_default'] = $request->boolean('is_default');
+        $role = strtolower(trim((string) $user->role));
 
         // Handle card type fields
         if ($data['type'] === 'card' && isset($data['card_number'])) {
+            if (in_array($role, ['seller', 'admin'], true) && ($data['card_type'] ?? null) === 'gcash') {
+                $data['payout_account_number'] = $data['card_number'];
+            }
+
             // Extract last 4 digits before masking
             $cleaned = str_replace(' ', '', $data['card_number']);
             $data['card_last_four'] = substr($cleaned, -4);
@@ -38,14 +45,16 @@ class PaymentMethodController extends Controller
 
         // If this is set as default, unset other defaults
         if ($data['is_default']) {
-            Auth::user()->paymentMethods()->update(['is_default' => false]);
+            $user->paymentMethods()->update(['is_default' => false]);
         }
 
         PaymentMethod::create($data);
 
-        $redirectRoute = Auth::user()->role === 'seller' ? 'seller.bank_accounts' : 'profile.banks';
+        $redirect = $request->routeIs('admin.financial.bank-cards.store')
+            ? redirect()->to(route('admin.financial.bank-cards', [], false))
+            : $this->paymentMethodsRedirect();
 
-        return redirect()->route($redirectRoute)->with('success', 'Payment method added successfully!');
+        return $redirect->with('success', 'Payment method added successfully!');
     }
 
     public function show(PaymentMethod $paymentMethod)
@@ -65,9 +74,19 @@ class PaymentMethodController extends Controller
         $this->authorize('update', $paymentMethod);
 
         $data = $request->validated();
+        $user = Auth::user();
+        $role = strtolower(trim((string) $user->role));
 
         // Handle card type fields
         if ($data['type'] === 'card' && isset($data['card_number'])) {
+            if (
+                in_array($role, ['seller', 'admin'], true)
+                && ($data['card_type'] ?? null) === 'gcash'
+                && ! preg_match('/^\*{4}\s+\*{4}\s+\*{4}\s+\d{4}$/', trim($data['card_number']))
+            ) {
+                $data['payout_account_number'] = $data['card_number'];
+            }
+
             // Extract last 4 digits before masking
             $cleaned = str_replace(' ', '', $data['card_number']);
             $data['card_last_four'] = substr($cleaned, -4);
@@ -77,39 +96,60 @@ class PaymentMethodController extends Controller
 
         // If this is set as default, unset other defaults
         if ($data['is_default']) {
-            Auth::user()->paymentMethods()->where('id', '!=', $paymentMethod->id)->update(['is_default' => false]);
+            $user->paymentMethods()->where('id', '!=', $paymentMethod->id)->update(['is_default' => false]);
         }
 
         $paymentMethod->update($data);
 
-        $redirectRoute = Auth::user()->role === 'seller' ? 'seller.bank_accounts' : 'profile.banks';
-
-        return redirect()->route($redirectRoute)->with('success', 'Payment method updated successfully!');
+        return $this->paymentMethodsRedirect()->with('success', 'Payment method updated successfully!');
     }
 
     public function destroy(PaymentMethod $paymentMethod)
     {
         $this->authorize('delete', $paymentMethod);
+        $user = Auth::user();
+        $label = $paymentMethod->type === 'card'
+            ? match ($paymentMethod->card_type) {
+                'gcash' => 'GCash',
+                'maya' => 'Maya',
+                'bdo' => 'BDO',
+                default => 'Card',
+            }
+            : ($paymentMethod->bank_name ?: 'Bank account');
+        $lastFour = $paymentMethod->type === 'card'
+            ? ($paymentMethod->card_last_four ?: substr((string) $paymentMethod->card_number, -4))
+            : substr((string) $paymentMethod->account_number, -4);
+
         $paymentMethod->delete();
 
-        $redirectRoute = Auth::user()->role === 'seller' ? 'seller.bank_accounts' : 'profile.banks';
+        $message = blank($lastFour)
+            ? "{$label} payment method was deleted."
+            : "{$label} ending in {$lastFour} was deleted.";
 
-        return redirect()->route($redirectRoute)->with('success', 'Payment method deleted successfully!');
+        return $this->paymentMethodsRedirect()->with('success', $message);
     }
 
     public function setDefault(PaymentMethod $paymentMethod)
     {
         $this->authorize('update', $paymentMethod);
+        $user = Auth::user();
 
         // Unset all defaults first
-        Auth::user()->paymentMethods()->update(['is_default' => false]);
+        $user->paymentMethods()->update(['is_default' => false]);
 
         // Set this one as default
         $paymentMethod->update(['is_default' => true]);
 
-        $redirectRoute = Auth::user()->role === 'seller' ? 'seller.bank_accounts' : 'profile.banks';
+        return $this->paymentMethodsRedirect()->with('success', 'Default payment method updated!');
+    }
 
-        return redirect()->route($redirectRoute)->with('success', 'Default payment method updated!');
+    private function paymentMethodsRedirect(): RedirectResponse
+    {
+        return match (strtolower(trim((string) Auth::user()->role))) {
+            'seller' => redirect()->to(route('seller.bank_accounts', [], false)),
+            'admin' => redirect()->to(route('admin.financial.bank-cards', [], false)),
+            default => redirect()->to(route('profile.banks', [], false)),
+        };
     }
 
     private function maskCardNumber($cardNumber)

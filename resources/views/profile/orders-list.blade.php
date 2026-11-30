@@ -1,20 +1,20 @@
-<div class="mt-3 rounded-[1.5rem] border border-slate-800 bg-[#0f291f] p-3 shadow-2xl sm:mt-4 sm:p-4">
+<div class="mt-3 rounded-[1.5rem] border border-slate-200 bg-slate-50 p-3 shadow-sm sm:mt-4 sm:p-4">
     <div class="mb-3 flex flex-col gap-2 md:mb-4 md:flex-row md:items-center md:justify-between">
         <div>
-            <h3 class="text-xl font-semibold text-white sm:text-2xl">My Orders</h3>
-            <p class="text-xs text-slate-400">Review your latest purchases and order status.</p>
+            <h3 class="text-xl font-semibold text-slate-900 sm:text-2xl">My Orders</h3>
+            <p class="text-xs text-slate-500 sm:text-sm">Review your latest purchases and order status.</p>
         </div>
-        <div class="flex items-center space-x-2 text-xs text-slate-300">
-            <span class="px-2.5 py-1 rounded-full bg-emerald-600/10 text-emerald-200">All</span>
+        <div class="flex items-center space-x-2 text-xs text-slate-600">
+            <span class="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">All</span>
         </div>
     </div>
 
     <div class="space-y-2 sm:space-y-3">
         @forelse($orders as $order)
-            <div class="rounded-[1.25rem] border border-slate-800 bg-[#112e20] p-3 shadow-xl sm:p-4">
+            <div class="rounded-[1.25rem] border border-slate-200 bg-white p-3 shadow-sm transition hover:border-emerald-200 hover:shadow-md sm:p-4">
                 <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between lg:gap-4">
                     <div class="flex items-start gap-2">
-                        <div class="h-12 w-12 rounded-xl bg-slate-800 overflow-hidden flex items-center justify-center sm:h-16 sm:w-16 sm:rounded-2xl">
+                        <div class="flex h-12 w-12 items-center justify-center overflow-hidden rounded-xl bg-slate-100 sm:h-16 sm:w-16 sm:rounded-2xl">
                             @if($order->items->first() && $order->items->first()->product && $order->items->first()->product->image_url)
                                 <img src="{{ $order->items->first()->product->image_url }}" alt="Product image for {{ $order->items->first()->product->name ?? 'order item' }}" class="object-cover w-full h-full" onerror="this.onerror=null;this.src='https://placehold.co/100x100/FF7F00/ffffff?text=No+Image';">
                             @else
@@ -23,28 +23,30 @@
                         </div>
                         <div>
                             <div class="flex flex-wrap items-center gap-2">
-                                <h4 class="font-semibold text-white text-sm sm:text-base">Order #{{ $order->order_number }}</h4>
+                                <h4 class="text-sm font-semibold text-slate-900 sm:text-base">Order #{{ $order->order_number }}</h4>
                                 @php
-                                    $customerStatusLabels = ['pending' => 'Pending', 'preparing' => 'Preparing', 'ready_for_pickup' => 'To Ship', 'cancelled' => 'Cancelled', 'in_transit' => 'In Transit', 'out_for_delivery' => 'Out for Delivery', 'to_receive' => 'To Receive', 'delivered' => 'Delivered'];
+                                    $customerStatusLabels = ['pending' => 'Pending', 'preparing' => 'Preparing', 'ready_for_pickup' => $order->isFarmPickup() ? 'Ready for Farm Pickup' : 'To Ship', 'shipped' => 'Shipped', 'cancelled' => 'Cancelled', 'in_transit' => 'In Transit', 'out_for_delivery' => 'Out for Delivery', 'to_receive' => 'To Receive', 'delivered' => 'Delivered'];
                                 @endphp
-                                <span class="text-[10px] px-2 py-1 rounded-full {{ $order->status === 'pending' ? 'bg-amber-500/20 text-amber-200' : ($order->status === 'cancelled' ? 'bg-red-500/20 text-red-200' : 'bg-slate-700 text-slate-200') }}">{{ $customerStatusLabels[$order->status] ?? ucfirst(str_replace('_', ' ', $order->status)) }}</span>
+                                <span class="rounded-full px-2 py-1 text-[10px] {{ $order->status === 'pending' ? 'bg-amber-50 text-amber-800' : ($order->status === 'cancelled' ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-800') }}">{{ $customerStatusLabels[$order->status] ?? ucfirst(str_replace('_', ' ', $order->status)) }}</span>
                             </div>
-                            <p class="text-xs text-slate-400 mt-1">{{ $order->created_at->format('Y-m-d H:i') }}</p>
+                            <p class="mt-1 text-xs text-slate-500">{{ $order->created_at->copy()->setTimezone('Asia/Manila')->format('Y-m-d H:i') }}</p>
+                            <p class="mt-1 text-xs text-slate-600">Fulfillment: {{ $order->shippingMethodLabel() }}</p>
+                            <p class="mt-1 break-all text-xs text-slate-500">{{ $order->isFarmPickup() ? 'Pickup reference:' : 'Tracking number:' }} {{ $order->tracking_number }}</p>
                             @if($order->items->count())
-                                <p class="text-xs text-slate-300 mt-2">{{ $order->items->first()->product->name ?? 'Item' }} <span class="text-slate-500">x{{ $order->items->first()->quantity ?? 1 }}</span></p>
+                                <p class="mt-2 text-xs text-slate-700">{{ $order->items->first()->product->name ?? 'Item' }} <span class="text-slate-500">x{{ $order->items->first()->quantity ?? 1 }}</span></p>
                                 <p class="text-[10px] text-slate-500 mt-1">{{ $order->items->count() - 1 }} more item(s)</p>
                             @endif
                             @if($order->shipment?->driver)
-                                <p class="mt-2 text-xs text-emerald-300"><i class="fas fa-truck mr-1"></i> Driver assigned: {{ $order->shipment->driver->name }}</p>
+                                <p class="mt-2 text-xs text-emerald-800"><i class="fas fa-truck mr-1"></i> Driver assigned: {{ $order->shipment->driver->name }}</p>
                             @elseif($order->shipment && in_array($order->status, ['ready_for_pickup', 'shipped'], true))
-                                <p class="mt-2 text-xs text-amber-300"><i class="fas fa-clock mr-1"></i> Waiting for driver assignment</p>
+                                <p class="mt-2 text-xs text-amber-800"><i class="fas fa-clock mr-1"></i> Waiting for driver assignment</p>
                             @endif
                         </div>
                     </div>
 
                     <div class="text-right">
-                        <p class="text-[10px] uppercase tracking-[0.2em] text-slate-400">Total</p>
-                        <p class="text-xl font-semibold text-white sm:text-2xl">₱{{ number_format($order->total ?? $order->total_amount ?? 0, 2) }}</p>
+                        <p class="text-[10px] uppercase tracking-[0.2em] text-slate-500">Total</p>
+                        <p class="text-xl font-semibold text-slate-900 sm:text-2xl">₱{{ number_format($order->total ?? $order->total_amount ?? 0, 2) }}</p>
                         @php
                             $isToShip = in_array($order->status, ['preparing', 'ready_for_pickup', 'shipped','to_ship','packed','confirmed']);
                             $canCustomerTrack = $order->isTrackable()
@@ -52,7 +54,7 @@
                             $actionButtonClass = 'inline-flex min-h-[30px] w-[88px] items-center justify-center rounded-full px-2.5 py-1.5 text-center text-[10px] font-semibold leading-tight';
                         @endphp
                         <div class="mt-2 flex flex-wrap items-center justify-end gap-1 sm:mt-3 sm:gap-2">
-                            <button data-order-id="{{ $order->id }}" class="order-details {{ $actionButtonClass }} bg-[#0f291f] text-slate-100 border border-slate-700 hover:bg-[#16362b]">Details</button>
+                            <button data-order-id="{{ $order->id }}" class="order-details {{ $actionButtonClass }} border border-slate-300 bg-white text-slate-700 transition hover:border-emerald-300 hover:bg-emerald-50">Details</button>
                             @if($canCustomerTrack)
                                 <a href="{{ route('tracking.show', $order) }}" class="{{ $actionButtonClass }} bg-emerald-600 hover:bg-emerald-700 text-white">
                                     <span class="inline-flex items-center justify-center gap-1"><i class="fas fa-truck text-[9px]"></i> Track</span>
@@ -85,10 +87,10 @@
                 </div>
             </div>
         @empty
-            <div class="py-8 text-center text-slate-400 sm:py-12">
-                <i class="fas fa-shopping-bag mb-3 text-4xl text-slate-500 sm:mb-4 sm:text-5xl"></i>
-                <p class="text-base font-semibold text-white sm:text-lg">No orders yet</p>
-                <p class="mt-2 text-slate-400">Your recent purchases will appear here.</p>
+            <div class="py-8 text-center text-slate-500 sm:py-12">
+                <i class="fas fa-shopping-bag mb-3 text-4xl text-emerald-300 sm:mb-4 sm:text-5xl"></i>
+                <p class="text-base font-semibold text-slate-900 sm:text-lg">No orders yet</p>
+                <p class="mt-2 text-slate-500">Your recent purchases will appear here.</p>
             </div>
         @endforelse
     </div>
@@ -168,7 +170,9 @@
                         title.textContent = 'Order #' + (data.order_number || '');
                         let html = '';
                         html += '<p class="text-sm text-gray-600">Status: <strong>' + (data.status || '') + '</strong></p>';
-                        html += '<p class="text-sm text-gray-600 mt-2">Shipping: ' + (data.order_address || data.street_address || '') + '</p>';
+                        html += '<p class="text-sm text-gray-600 mt-2">Fulfillment: ' + (data.shipping_method_label || 'In-House Rider') + '</p>';
+                        html += '<p class="text-sm text-gray-600 mt-2">' + (data.shipping_method === 'farm_pickup' ? 'Pickup details: ' : 'Shipping: ') + (data.order_address || data.street_address || '') + '</p>';
+                        html += '<p class="text-sm text-gray-600 mt-2">Reference: <strong>' + (data.tracking_number || '') + '</strong></p>';
                         html += '<div class="mt-3">';
                         html += '<h4 class="font-semibold">Items</h4>';
                         html += '<ul class="mt-2 space-y-1 text-sm text-gray-700">';

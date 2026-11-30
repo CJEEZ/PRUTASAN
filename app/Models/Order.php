@@ -2,6 +2,9 @@
 
 namespace App\Models;
 
+use App\Services\CommissionRate;
+use App\Services\SalesTax;
+use App\Services\TrackingNumberGenerator;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,10 +15,21 @@ class Order extends Model
 {
     use HasFactory;
 
+    public const SHIPPING_METHOD_IN_HOUSE_RIDER = 'in_house_rider';
+    public const SHIPPING_METHOD_LOCAL_VAN = 'local_van';
+    public const SHIPPING_METHOD_FARM_PICKUP = 'farm_pickup';
+
+    public const SHIPPING_METHODS = [
+        self::SHIPPING_METHOD_IN_HOUSE_RIDER => 'In-House Rider',
+        self::SHIPPING_METHOD_LOCAL_VAN => 'Local Van',
+        self::SHIPPING_METHOD_FARM_PICKUP => 'Farm Pickup',
+    ];
+
     protected $fillable = [
         'user_id',
         'order_number',
         'status',
+        'shipping_method',
         'payment_method',
         'payment_status',
         'gcash_reference',
@@ -23,6 +37,7 @@ class Order extends Model
         'paymongo_checkout_session_id',
         'full_name',
         'phone',
+        'sms_notifications_enabled',
         'street_address',
         'barangay',
         'city',
@@ -36,6 +51,10 @@ class Order extends Model
         'subtotal',
         'shipping',
         'total',
+        'commission_rate',
+        'tax_rate',
+        'tax_amount',
+        'tax_shipping',
         'tracking_number',
         'tracking_status',
         'current_location',
@@ -45,9 +64,45 @@ class Order extends Model
         'subtotal' => 'decimal:2',
         'shipping' => 'decimal:2',
         'total' => 'decimal:2',
+        'commission_rate' => 'decimal:2',
+        'tax_rate' => 'decimal:2',
+        'tax_amount' => 'decimal:2',
+        'tax_shipping' => 'boolean',
         'payment_confirmed_at' => 'datetime',
         'driver_location_updated_at' => 'datetime',
+        'sms_notifications_enabled' => 'boolean',
     ];
+
+    protected $hidden = [
+        'commission_rate',
+        'tax_shipping',
+    ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $order): void {
+            $commissionRate = app(CommissionRate::class);
+            $salesTax = app(SalesTax::class);
+
+            $order->commission_rate ??= $commissionRate->percentage();
+            $order->tax_rate ??= $salesTax->percentage();
+            $order->tax_shipping ??= $salesTax->shippingIsTaxable();
+            if (blank($order->tracking_number)) {
+                $order->tracking_number = app(TrackingNumberGenerator::class)->generate();
+            }
+
+            if ($order->tax_amount === null) {
+                $taxRate = (float) $order->tax_rate;
+                $taxAmountCents = $salesTax->includedTaxInCents($order->subtotal ?? 0, $taxRate);
+
+                if ($order->tax_shipping) {
+                    $taxAmountCents += $salesTax->includedTaxInCents($order->shipping ?? 0, $taxRate);
+                }
+
+                $order->tax_amount = number_format($taxAmountCents / 100, 2, '.', '');
+            }
+        });
+    }
 
     /**
      * Relationship: An order belongs to a user.
@@ -92,6 +147,16 @@ class Order extends Model
         })->exists();
     }
 
+    public function shippingMethodLabel(): string
+    {
+        return self::SHIPPING_METHODS[$this->shipping_method] ?? self::SHIPPING_METHODS[self::SHIPPING_METHOD_IN_HOUSE_RIDER];
+    }
+
+    public function isFarmPickup(): bool
+    {
+        return $this->shipping_method === self::SHIPPING_METHOD_FARM_PICKUP;
+    }
+
     public const TRACKABLE_STATUSES = [
         'preparing',
         'ready_for_pickup',
@@ -129,15 +194,12 @@ class Order extends Model
 
     public function hasRiderHandoff(): bool
     {
-        return $this->shipment?->driver_id !== null
-            || in_array($this->status, self::RIDER_STATUSES, true)
-            || in_array($this->shipment?->status, self::RIDER_STATUSES, true);
+        return $this->shipment?->driver_id !== null;
     }
 
     public function canSellerUpdateStatus(): bool
     {
-        return ! $this->hasRiderHandoff()
-            && ! in_array($this->status, ['cancelled', 'delivered', 'completed'], true);
+        return ! in_array($this->status, ['cancelled', 'delivered', 'completed'], true);
     }
 
     public function sellerVisibleStatus(): string

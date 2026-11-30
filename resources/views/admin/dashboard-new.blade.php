@@ -23,7 +23,7 @@
                         <i class="fas fa-user-circle text-xl mr-2"></i>
                         <span class="text-sm font-semibold">Profile</span>
                     </a>
-                    <form method="POST" action="{{ route('logout') }}" class="inline">
+                    <form method="POST" action="{{ route('logout') }}" class="inline" onsubmit="return confirm('Are you sure you want to log out?');">
                         @csrf
                         <button type="submit" class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition flex items-center">
                             <i class="fas fa-sign-out-alt text-lg mr-2"></i>
@@ -192,7 +192,7 @@
                                     {{ $order->items->count() }} item(s)
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
-                                    {{ $order->created_at->format('M d, Y') }}
+                                    {{ $order->created_at->copy()->setTimezone('Asia/Manila')->format('M d, Y') }}
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm font-semibold text-orange-600">
                                     ₱{{ number_format($order->total, 2) }}

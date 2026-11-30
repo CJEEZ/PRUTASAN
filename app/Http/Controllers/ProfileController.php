@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Inquiry;
+use App\Models\Product;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -129,9 +130,19 @@ class ProfileController extends Controller
     /**
      * Show notifications section of the profile.
      */
-    public function notifications()
+    public function notifications(Request $request)
     {
         $user = Auth::user();
+        $recipientId = $request->integer('recipient_id');
+        $messageProduct = null;
+        if ($request->filled('product_id') && $recipientId) {
+            $messageProduct = Product::query()
+                ->whereKey($request->integer('product_id'))
+                ->where('is_arindo', true)
+                ->where('seller_id', $recipientId)
+                ->first();
+        }
+
         $orders = $user->orders()->with('items.product')->latest()->get();
         $notifications = $user->notifications()->latest()->get();
         $communicationMessages = Inquiry::where(function ($query) use ($user) {
@@ -140,7 +151,7 @@ class ProfileController extends Controller
         })->latest()->take(8)->get();
 
         $orderStats = $this->getOrderStats($user->id);
-        return view('profile.show', compact('user', 'orders', 'notifications', 'communicationMessages', 'orderStats'))
+        return view('profile.show', compact('user', 'orders', 'notifications', 'communicationMessages', 'orderStats', 'messageProduct'))
             ->with('activeSection', 'messages');
     }
 

@@ -55,7 +55,7 @@
                             <x-dropdown-link :href="route('checkout.show')" class=\"min-h-touch-target\">
                                 {{ __('Checkout') }}
                             </x-dropdown-link>
-                            <form method=\"POST\" action=\"{{ route('logout') }}\">
+                            <form method=\"POST\" action=\"{{ route('logout') }}\" onsubmit=\"return confirm('Are you sure you want to log out?');\">
                                 @csrf
                                 <x-dropdown-link :href=\"route('logout')\"
                                         onclick=\"event.preventDefault(); this.closest('form').submit();\" class=\"min-h-touch-target\">
@@ -121,7 +121,7 @@
                 <a href=\"{{ route('profile.show') }}\" class=\"block px-3 py-3 rounded-md text-base font-medium hover:bg-gray-50 transition duration-150 min-h-touch-target\">
                     {{ __('Profile') }}
                 </a>
-                <form method=\"POST\" action=\"{{ route('logout') }}\">
+                <form method=\"POST\" action=\"{{ route('logout') }}\" onsubmit=\"return confirm('Are you sure you want to log out?');\">
                     @csrf
                     <button type=\"submit\" class=\"w-full text-left block px-3 py-3 rounded-md text-base font-medium hover:bg-gray-50 transition duration-150 min-h-touch-target\">
                         {{ __('Log Out') }}

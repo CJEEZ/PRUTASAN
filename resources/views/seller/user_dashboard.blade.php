@@ -90,7 +90,7 @@
                                 <p class="text-sm uppercase tracking-[0.3em] text-emerald-300">Financials Overview</p>
                                 <h2 class="mt-3 text-2xl font-semibold text-white">Wallet balance</h2>
                             </div>
-                            <span class="rounded-full bg-emerald-600/15 px-4 py-2 text-sm text-emerald-200">{{ $bankAccountLinked ? 'Bank linked' : 'No bank account' }}</span>
+                            <span class="rounded-full bg-emerald-600/15 px-4 py-2 text-sm text-emerald-200">{{ $payoutAccountLinked ? 'Payout account linked' : 'No payout account' }}</span>
                         </div>
                         <div class="grid gap-4">
                             <div class="rounded-3xl bg-[#122f25] border border-slate-800 p-5">
@@ -124,7 +124,7 @@
                                         <div>
                                             <p class="text-sm text-slate-400">Order #{{ $order->order_number ?? $order->id }}</p>
                                             <p class="mt-2 text-white font-semibold">{{ $order->user->name ?? 'Customer' }}</p>
-                                            <p class="text-xs text-slate-500">{{ $order->created_at->format('M d, Y') }}</p>
+                                            <p class="text-xs text-slate-500">{{ $order->created_at->copy()->setTimezone('Asia/Manila')->format('M d, Y') }}</p>
                                         </div>
                                         <div class="text-right">
                                             <p class="text-lg font-semibold text-white">₱{{ number_format($order->total, 2) }}</p>
@@ -198,7 +198,7 @@
                         <tbody class="divide-y divide-slate-200">
                             @forelse($recentOrders as $order)
                                 <tr>
-                                    <td class="px-4 py-4">{{ $order->created_at->format('Y-m-d') }}</td>
+                                    <td class="px-4 py-4">{{ $order->created_at->copy()->setTimezone('Asia/Manila')->format('Y-m-d') }}</td>
                                     <td class="px-4 py-4">Order Payment #{{ $order->order_number ?? $order->id }}</td>
                                     <td class="px-4 py-4 text-emerald-600 font-semibold">+ ₱{{ number_format($order->total, 2) }}</td>
                                     <td class="px-4 py-4">

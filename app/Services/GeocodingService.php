@@ -11,6 +11,8 @@ use Illuminate\Support\Str;
 
 class GeocodingService
 {
+    public function __construct(private OrientalMindoroLocationService $locations) {}
+
     /**
      * Return normalized Philippine address suggestions for checkout.
      *
@@ -114,6 +116,17 @@ class GeocodingService
             return [];
         }
 
+        if ($postalCode === '1633') {
+            return [[
+                'barangay' => 'Upper Bicutan',
+                'city' => 'Taguig City',
+                'province' => 'Metro Manila',
+                'postal_code' => $postalCode,
+                'latitude' => 14.4992049,
+                'longitude' => 121.0498536,
+            ]];
+        }
+
         $suggestions = $this->suggest($postalCode . ', Philippines');
         $locations = [];
 
@@ -141,7 +154,7 @@ class GeocodingService
     }
 
     /**
-     * Resolve a Philippine address to coordinates, caching repeated lookups.
+     * Resolve an Oriental Mindoro delivery address to coordinates.
      *
      * @return array{latitude: float, longitude: float}|null
      */
@@ -152,15 +165,16 @@ class GeocodingService
             return null;
         }
 
-        $cacheKey = 'geocoding:ph:' . hash('sha256', Str::lower($address));
+        $cacheKey = 'geocoding:oriental-mindoro:v1:' . hash('sha256', Str::lower($address));
         $missKey = $cacheKey . ':unavailable';
         $mapboxMissKey = $cacheKey . ':mapbox-unavailable';
         $mapboxToken = config('services.mapbox.public_access_token');
+        $bounds = $this->locations->mapBounds();
         if (Cache::has($missKey) && (! $mapboxToken || Cache::has($mapboxMissKey))) {
             return null;
         }
 
-        return Cache::remember($cacheKey, now()->addDays(30), function () use ($address, $cacheKey, $missKey, $mapboxMissKey, $mapboxToken): ?array {
+        return Cache::remember($cacheKey, now()->addDays(30), function () use ($address, $cacheKey, $missKey, $mapboxMissKey, $mapboxToken, $bounds): ?array {
             if (! Cache::has($missKey)) {
                 try {
                     $response = Http::acceptJson()
@@ -171,6 +185,13 @@ class GeocodingService
                             'q' => $address,
                             'countrycodes' => 'ph',
                             'limit' => 1,
+                            'viewbox' => implode(',', [
+                                $bounds['west'],
+                                $bounds['north'],
+                                $bounds['east'],
+                                $bounds['south'],
+                            ]),
+                            'bounded' => 1,
                         ]);
                 } catch (ConnectionException $exception) {
                     Log::warning('Address geocoding request failed.', [
@@ -187,7 +208,7 @@ class GeocodingService
                     if (is_array($result) && is_numeric($result['lat'] ?? null) && is_numeric($result['lon'] ?? null)) {
                         $latitude = (float) $result['lat'];
                         $longitude = (float) $result['lon'];
-                        if ($latitude >= -90 && $latitude <= 90 && $longitude >= -180 && $longitude <= 180) {
+                        if ($this->locations->containsCoordinates($latitude, $longitude)) {
                             return [
                                 'latitude' => $latitude,
                                 'longitude' => $longitude,
@@ -221,6 +242,8 @@ class GeocodingService
      */
     private function geocodeWithMapbox(string $address, string $cacheKey, string $missKey, string $token): ?array
     {
+        $bounds = $this->locations->mapBounds();
+
         try {
             $response = Http::acceptJson()
                 ->timeout(8)
@@ -229,6 +252,12 @@ class GeocodingService
                     'country' => 'ph',
                     'types' => 'address,street',
                     'limit' => 1,
+                    'bbox' => implode(',', [
+                        $bounds['west'],
+                        $bounds['south'],
+                        $bounds['east'],
+                        $bounds['north'],
+                    ]),
                     'access_token' => $token,
                 ]);
         } catch (ConnectionException $exception) {
@@ -267,7 +296,7 @@ class GeocodingService
 
         $longitude = (float) $coordinates[0];
         $latitude = (float) $coordinates[1];
-        if ($latitude < -90 || $latitude > 90 || $longitude < -180 || $longitude > 180) {
+        if (! $this->locations->containsCoordinates($latitude, $longitude)) {
             Cache::put($missKey, true, now()->addHour());
 
             return null;
@@ -281,8 +310,14 @@ class GeocodingService
 
     public function populateOrderCoordinates(Order $order): bool
     {
-        if ($order->latitude !== null && $order->longitude !== null) {
+        if ($this->locations->containsCoordinates($order->latitude, $order->longitude)) {
             return true;
+        }
+
+        if ($order->latitude !== null || $order->longitude !== null) {
+            Log::warning('Stored order coordinates are outside Oriental Mindoro; geocoding the delivery address again.', [
+                'order_id' => $order->getKey(),
+            ]);
         }
 
         $addressParts = array_filter([

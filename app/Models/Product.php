@@ -29,6 +29,7 @@ class Product extends Model
         'term_years',
         'expiration_date',
         'location',
+        'postal_code',
         'map_location',
         'crop_yield_description',
         'land_photo_urls',

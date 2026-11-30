@@ -4,17 +4,65 @@
 @endsection
 
 @section('content')
-<div class="relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-3 py-3 sm:p-4 login-page" style="background-image: linear-gradient(rgba(255,255,255,0.58), rgba(255,255,255,0.66)), url('{{ asset('Screenshot 2026-07-04 102403.png') }}'); background-size: cover; background-position: center;">
-    <div class="mb-4 text-center sm:mb-6">
-        <div class="mb-2 flex justify-center sm:mb-3">
-            <img src="{{ asset('ORNOSFARM_LOGOS.png') }}" alt="FruitExpress" class="h-28 w-auto object-contain sm:h-40 md:h-48">
-        </div>
-        <p class="text-gray-600 mt-1">Welcome back! Please login to continue</p>
+<style>
+    .auth-glass-card {
+        background: rgba(255, 255, 255, 0.72);
+        border-color: rgba(255, 255, 255, 0.65);
+        -webkit-backdrop-filter: blur(20px) saturate(145%);
+        backdrop-filter: blur(20px) saturate(145%);
+        box-shadow: 0 22px 50px rgba(2, 20, 15, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+        transition: background-color 300ms ease, box-shadow 300ms ease, transform 300ms ease;
+    }
+
+    .login-background-image {
+        filter: blur(2px);
+        transform: scale(1.06);
+    }
+
+    @media (max-width: 639px) {
+        .login-background-image {
+            filter: blur(3px);
+            object-position: 15% center;
+            transform: scale(1.14);
+        }
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+        .auth-glass-card:hover {
+            background: rgba(255, 255, 255, 0.78);
+            box-shadow: 0 30px 65px rgba(2, 20, 15, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+            transform: perspective(1000px) rotateX(1deg) translateY(-4px);
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .auth-glass-card {
+            transition: none;
+        }
+
+        .auth-glass-card:hover {
+            transform: none;
+        }
+    }
+</style>
+<div class="login-page relative isolate flex min-h-screen flex-col items-center justify-center overflow-hidden bg-emerald-950 px-3 py-6 sm:p-4">
+    <div aria-hidden="true" class="pointer-events-none absolute inset-0 -z-10">
+        <img src="{{ asset('images/login-fruit-background.png') }}" alt=""
+             class="login-background-image absolute inset-0 h-full w-full object-cover object-center">
+        <div class="absolute inset-0 bg-emerald-950/60 sm:bg-gradient-to-r sm:from-emerald-950/90 sm:via-emerald-900/75 sm:to-emerald-950/50"></div>
     </div>
 
-    <div class="w-full max-w-xs rounded-xl border-2 border-emerald-900 bg-white p-3 shadow-2xl transition duration-500 hover:shadow-2xl sm:max-w-sm sm:p-6">
-        <h2 class="mb-1 text-lg font-semibold text-gray-800 sm:text-xl">Login</h2>
-        <p class="mb-4 text-xs text-gray-500 sm:mb-5 sm:text-sm">Enter your credentials to access your account.</p>
+    <div class="relative z-10 w-full">
+        <div class="mb-4 text-center sm:mb-6">
+            <div class="mb-2 flex justify-center sm:mb-3">
+                <img src="{{ asset('ORNOSFARM_LOGOS.png') }}" alt="FruitExpress" class="h-28 w-auto object-contain sm:h-40 md:h-48">
+            </div>
+            <p class="mt-1 text-white drop-shadow">Welcome back! Please login to continue</p>
+        </div>
+
+        <div class="auth-glass-card mx-auto w-full max-w-xs rounded-xl border p-3 sm:max-w-sm sm:p-6">
+            <h2 class="mb-1 text-lg font-semibold text-gray-800 sm:text-xl">Login</h2>
+            <p class="mb-4 text-xs text-gray-500 sm:mb-5 sm:text-sm">Enter your credentials to access your account.</p>
 
         @if ($errors->any())
             <div class="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
@@ -71,13 +119,8 @@
             </button>
         </form>
 
-        <div class="relative my-4 sm:my-5">
-            <div class="absolute inset-0 flex items-center">
-                <div class="w-full border-t border-gray-300"></div>
-            </div>
-            <div class="relative flex justify-center text-sm">
-                <span class="px-2 bg-white text-gray-500">Or continue with</span>
-            </div>
+        <div class="my-4 text-center text-sm text-gray-500 sm:my-5">
+            <span>Or continue with</span>
         </div>
 
         <div class="mb-4 grid {{ filled(config('services.facebook.client_id')) ? 'grid-cols-2' : 'grid-cols-1' }} gap-2 sm:mb-5 sm:gap-3">

@@ -9,6 +9,8 @@ use Illuminate\Database\Seeder;
 
 class NotificationSeeder extends Seeder
 {
+    use WithoutModelEvents;
+
     /**
      * Run the database seeds.
      */

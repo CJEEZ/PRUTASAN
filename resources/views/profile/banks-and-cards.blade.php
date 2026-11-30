@@ -51,7 +51,12 @@
                                     </h4>
                                     <p class="text-sm text-gray-600">
                                         @if($method->type === 'card')
-                                            Account: {{ $method->card_last_four ?? substr($method->card_number, -4) }} • Expires {{ $method->expiry_month }}/{{ $method->expiry_year }}
+                                            Account: {{ $method->card_last_four ?? substr($method->card_number, -4) }}
+                                            @if($method->card_type !== 'gcash')
+                                                • Expires {{ $method->expiry_month }}/{{ $method->expiry_year }}
+                                            @elseif(auth()->user()->role === 'seller' && blank($method->payout_account_number))
+                                                • Re-add to enable withdrawals
+                                            @endif
                                         @else
                                             {{ $method->account_number ?? 'Account' }}
                                         @endif
@@ -66,16 +71,23 @@
                                         Default
                                     </span>
                                 @else
-                                    <button onclick="setAsDefault({{ $method->id }})" class="px-3 py-1 text-sm text-orange-600 hover:text-orange-800 font-medium">
-                                        Set Default
-                                    </button>
+                                    <form method="POST" action="{{ route('payment-methods.setDefault', $method) }}">
+                                        @csrf
+                                        <button type="submit" class="px-3 py-1 text-sm text-orange-600 hover:text-orange-800 font-medium">
+                                            Set Default
+                                        </button>
+                                    </form>
                                 @endif
                                 <button onclick="editPaymentMethod({{ $method->id }})" class="px-3 py-1 text-sm text-blue-600 hover:text-blue-800 font-medium">
                                     Edit
                                 </button>
-                                <button onclick="deletePaymentMethod({{ $method->id }})" class="px-3 py-1 text-sm text-red-600 hover:text-red-800 font-medium">
-                                    Delete
-                                </button>
+                                <form method="POST" action="{{ route('payment-methods.destroy', $method) }}" onsubmit="return confirm('Delete this saved payment method? Only this entry will be removed.')">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="px-3 py-1 text-sm text-red-600 hover:text-red-800 font-medium">
+                                        Delete
+                                    </button>
+                                </form>
                             </div>
                         </div>
                     </div>

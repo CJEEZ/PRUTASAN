@@ -29,25 +29,32 @@ class SellerShipmentController extends Controller
             abort(403);
         }
 
-        $order->load('shipment');
+        $order->load('shipment.driver.latestDriverApplication');
         if (! $order->canSellerUpdateStatus()) {
-            return back()->with('error', 'This order has been handed to the rider. Shipment details can no longer be changed by the seller.');
+            return back()->with('error', 'This order is closed and shipment details can no longer be changed.');
+        }
+
+        if ($order->isFarmPickup()) {
+            return back()->with('error', 'Farm Pickup orders do not need a shipment record. Share pickup arrangements with the customer instead.');
         }
 
         $data = $request->validate([
-            'tracking_number' => ['required','string','max:255'],
+            'tracking_number' => ['nullable', 'string', 'max:255'],
             'carrier' => ['nullable','string','max:255'],
         ]);
 
-        $shipment = Shipment::updateOrCreate(
-            ['order_id' => $order->id],
-            [
-                'tracking_number' => $data['tracking_number'],
-                'carrier' => $data['carrier'] ?? null,
-                'status' => 'ready_for_pickup',
-                'shipped_at' => now(),
-            ]
-        );
+        $shipment = $order->shipment ?? new Shipment(['order_id' => $order->id]);
+        if (filled($data['tracking_number'] ?? null)) {
+            $shipment->tracking_number = $data['tracking_number'];
+        }
+        if (filled($data['carrier'] ?? null)) {
+            $shipment->carrier = $data['carrier'];
+        } elseif (filled($order->shipment?->driver?->latestDriverApplication?->vehicle_type_label)) {
+            $shipment->carrier = $order->shipment->driver->latestDriverApplication->vehicle_type_label;
+        }
+        $shipment->status = 'ready_for_pickup';
+        $shipment->shipped_at = $shipment->shipped_at ?: now();
+        $shipment->save();
 
         $order->update(['status' => 'ready_for_pickup']);
 

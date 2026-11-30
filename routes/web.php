@@ -13,6 +13,8 @@ use App\Http\Controllers\Admin\AdminStockController;
 use App\Http\Controllers\Admin\AdminCustomerController;
 use App\Http\Controllers\Admin\AdminSellerController;
 use App\Http\Controllers\Admin\AdminFinancialController;
+use App\Http\Controllers\Admin\AdminReportsController;
+use App\Http\Controllers\Admin\AdminSalesReportController;
 use App\Http\Controllers\Admin\AdminSettingsController;
 use App\Http\Controllers\SellerDashboardController;
 use App\Http\Controllers\SellerShipmentController;
@@ -24,11 +26,13 @@ use App\Http\Controllers\PaymentMethodController;
 use App\Http\Controllers\PaymentController;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Response;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\Auth\AdminLoginController;
 use App\Http\Controllers\Auth\SocialAuthController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\LandingPageController;
 use App\Http\Controllers\DriverController;
 use App\Http\Controllers\Admin\AdminDriverController;
 use App\Http\Controllers\NotificationController;
@@ -44,10 +48,50 @@ Route::middleware(['auth', 'track.activity'])->get('/presence/{user}', function 
 
 Route::post('/payments/paymongo/webhook', [PaymentController::class, 'payMongoWebhook'])->name('payment.paymongo.webhook');
 
-// --- Root Route: Dashboard Landing Page (Requires Login) - NOT for admins ---
-Route::middleware(['auth', 'prevent-admin', 'track.activity'])->group(function () {
-    Route::get('/', [DashboardController::class, 'index'])->name('home');
-});
+// --- Public landing page; signed-in users are redirected to their dashboard ---
+Route::get('/', [LandingPageController::class, 'index'])
+    ->middleware(['prevent-admin', 'track.activity'])
+    ->name('home');
+
+Route::get('/robots.txt', function () {
+    return Response::make(
+        "User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /dashboard\nDisallow: /seller\nDisallow: /profile\nDisallow: /cart\nDisallow: /checkout\nDisallow: /driver\nDisallow: /tracking\nDisallow: /login\nDisallow: /register\nSitemap: " . url('/sitemap.xml') . "\n",
+        200,
+        ['Content-Type' => 'text/plain; charset=UTF-8']
+    );
+})->name('seo.robots');
+
+Route::get('/sitemap.xml', function () {
+    $urls = [
+        ['loc' => route('home'), 'changefreq' => 'daily', 'priority' => '1.0'],
+        ['loc' => route('catalog.index'), 'changefreq' => 'daily', 'priority' => '0.9'],
+        ['loc' => route('inquiries.create'), 'changefreq' => 'monthly', 'priority' => '0.5'],
+    ];
+
+    $products = \App\Models\Product::query()
+        ->where('stock', '>', 0)
+        ->where(function ($query) {
+            $query->whereNull('seller_id')
+                ->orWhereHas('seller', fn ($sellerQuery) => $sellerQuery->whereNotNull('email_verified_at'));
+        })
+        ->where(function ($query) {
+            $query->where('is_arindo', false)->orWhereNull('is_arindo');
+        })
+        ->select(['id', 'updated_at'])
+        ->get();
+
+    foreach ($products as $product) {
+        $urls[] = [
+            'loc' => route('products.show', $product),
+            'lastmod' => optional($product->updated_at)->toAtomString(),
+            'changefreq' => 'weekly',
+            'priority' => '0.8',
+        ];
+    }
+
+    return Response::view('sitemap', compact('urls'))
+        ->header('Content-Type', 'application/xml; charset=UTF-8');
+})->name('seo.sitemap');
 
 // --- Catalog Route (ACCESSIBLE TO ALL) ---
 Route::get('/catalog', [CatalogController::class, 'index'])->name('catalog.index');
@@ -67,6 +111,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
     Route::patch('/notifications/{notification}/read', [NotificationController::class, 'markAsRead'])->name('notifications.read');
     Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead'])->name('notifications.read-all');
+    Route::get('/inquiries/inbox/updates', [InquiryController::class, 'inboxUpdates'])->name('inquiries.inbox.updates');
+    Route::get('/inquiries/contacts/{contact}/messages', [InquiryController::class, 'messagesForContact'])
+        ->whereNumber('contact')
+        ->name('inquiries.contacts.messages');
 });
 
 
@@ -128,6 +176,7 @@ Route::middleware(['auth', 'prevent-admin', 'track.activity'])->group(function (
     Route::get('/driver/analytics', [DriverController::class, 'analytics'])->name('driver.analytics');
     Route::get('/driver/schedule', [DriverController::class, 'schedule'])->name('driver.schedule');
     Route::get('/driver/history', [DriverController::class, 'history'])->name('driver.history');
+    Route::get('/driver/income', [DriverController::class, 'income'])->name('driver.income');
     Route::get('/driver/messages', [DriverController::class, 'messages'])->name('driver.messages');
     Route::get('/driver/profile', [DriverController::class, 'profile'])->name('driver.profile');
     Route::patch('/driver/profile', [DriverController::class, 'updateProfile'])->name('driver.profile.update');
@@ -214,6 +263,12 @@ Route::middleware(['auth', 'can:access-admin', 'track.activity'])->prefix('admin
     Route::patch('inquiries/{id}', [AdminInquiryController::class, 'update'])->name('inquiries.update');
     Route::delete('inquiries/{id}', [AdminInquiryController::class, 'destroy'])->name('inquiries.destroy');
 
+    // Admin Reports
+    Route::get('reports', [AdminReportsController::class, 'index'])->name('reports.index');
+    Route::get('reports/print/{dataset}', [AdminReportsController::class, 'print'])->name('reports.print');
+    Route::get('reports/export/{dataset}', [AdminReportsController::class, 'export'])->name('reports.export');
+    Route::get('reports/pdf/{dataset}', [AdminReportsController::class, 'exportPdf'])->name('reports.pdf');
+
     Route::get('messages', function () {
         return view('admin.messages');
     })->name('messages');
@@ -263,14 +318,25 @@ Route::middleware(['auth', 'can:access-admin', 'track.activity'])->prefix('admin
     // Financial & Revenue
     Route::prefix('financial')->name('financial.')->group(function () {
         Route::get('/', [AdminFinancialController::class, 'index'])->name('index');
+        Route::get('/sales-report', [AdminSalesReportController::class, 'index'])->name('sales-report');
+        Route::get('/sales-report/export', [AdminSalesReportController::class, 'export'])->name('sales-report.export');
+        Route::get('/bank-cards', [AdminFinancialController::class, 'bankCards'])->name('bank-cards');
+        Route::post('/bank-cards', [PaymentMethodController::class, 'store'])->name('bank-cards.store');
         Route::get('/revenue', [AdminFinancialController::class, 'revenue'])->name('revenue');
         Route::get('/commissions', [AdminFinancialController::class, 'commissions'])->name('commissions');
+        Route::post('/commission-withdrawals', [AdminFinancialController::class, 'storeCommissionWithdrawal'])->name('commission-withdrawals.store');
+        Route::patch('/commission-withdrawals/{adminCommissionWithdrawal}/review', [AdminFinancialController::class, 'reviewCommissionWithdrawal'])->name('commission-withdrawals.review');
+        Route::patch('/withdrawals/{withdrawal}', [AdminFinancialController::class, 'updateWithdrawal'])->name('withdrawals.update');
+        Route::patch('/driver-commissions/{shipment}/pay', [AdminFinancialController::class, 'payDriverCommission'])->name('driver-commissions.pay');
     });
 
     // System Settings
     Route::prefix('settings')->name('settings.')->group(function () {
         Route::get('/', [AdminSettingsController::class, 'index'])->name('index');
         Route::post('/update', [AdminSettingsController::class, 'update'])->name('update');
+        Route::post('/clear-cache', [AdminSettingsController::class, 'clearCache'])->name('clear-cache');
+        Route::post('/optimize-database', [AdminSettingsController::class, 'optimizeDatabase'])->name('optimize-database');
+        Route::post('/export-database', [AdminSettingsController::class, 'exportDatabase'])->name('export-database');
     });
 });
 
@@ -285,6 +351,7 @@ Route::middleware(['auth', 'seller.approved'])->prefix('seller')->name('seller.'
 
     Route::get('income', [SellerDashboardController::class, 'myIncome'])->name('income');
     Route::post('withdraw', [SellerDashboardController::class, 'withdraw'])->name('withdraw');
+    Route::get('reports/sales', [SellerDashboardController::class, 'salesReport'])->name('reports.sales');
 
     Route::get('products', [SellerDashboardController::class, 'products'])->name('products');
     Route::get('products/add', [SellerDashboardController::class, 'addProduct'])->name('products.add');

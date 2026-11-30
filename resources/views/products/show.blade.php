@@ -1,5 +1,32 @@
 @extends('layouts.app')
 
+@section('seo_title', $product->name . ' | Fresh Fruit | FruitExpress')
+@section('seo_description', Str::limit(strip_tags($product->description ?: 'Fresh ' . $product->name . ' from local farms in Victoria, Oriental Mindoro. Order online with FruitExpress.'), 155))
+@section('seo_image', $product->thumbnail ? asset('storage/'.$product->thumbnail) : ($product->image_url ?: asset('Screenshot 2026-07-04 102403.png')))
+@section('seo_schema')
+    @php
+        $productImage = $product->thumbnail ? asset('storage/'.$product->thumbnail) : ($product->image_url ?: asset('Screenshot 2026-07-04 102403.png'));
+        $productSchema = [
+            '@context' => 'https://schema.org',
+            '@type' => 'Product',
+            'name' => $product->name,
+            'description' => strip_tags($product->description ?: 'Fresh ' . $product->name . ' from local farms.'),
+            'image' => [$productImage],
+            'brand' => ['@type' => 'Brand', 'name' => 'FruitExpress'],
+            'offers' => [
+                '@type' => 'Offer',
+                'url' => route('products.show', $product),
+                'priceCurrency' => 'PHP',
+                'price' => number_format((float) $product->price, 2, '.', ''),
+                'availability' => $product->stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+            ],
+        ];
+    @endphp
+    <script type="application/ld+json">
+        {!! json_encode($productSchema, JSON_UNESCAPED_SLASHES) !!}
+    </script>
+@endsection
+
 @section('content')
 <div class="mx-auto min-w-0 max-w-6xl px-2 pb-4 sm:px-6 sm:pb-6 lg:px-8">
     <div class="grid min-w-0 gap-3 sm:gap-6 lg:grid-cols-[1.5fr_0.9fr]">
@@ -43,6 +70,14 @@
                 </div>
             </div>
 
+            @if($product->is_arindo)
+                <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+                    <h2 class="font-semibold text-slate-900">Arindo Property Location</h2>
+                    <p class="mt-2">{{ $product->location ?: 'Location not provided' }}</p>
+                    <p class="mt-1"><span class="font-medium">Postal code:</span> {{ $product->postal_code ?: 'Not provided' }}</p>
+                </div>
+            @endif
+
             <div class="grid grid-cols-2 gap-2 sm:gap-4">
                 <div class="min-w-0 rounded-2xl border border-slate-200 bg-white p-2 text-[11px] text-slate-700 shadow-sm sm:rounded-3xl sm:p-4 sm:text-sm">
                     <p class="font-semibold text-slate-900">Product features</p>
@@ -63,15 +98,16 @@
                                 <p class="font-semibold text-slate-900">{{ $product->seller->shop_name }}</p>
                             @endif
                             <p>{{ $product->seller->name }}</p>
-                            @if(!empty($product->seller->phone))
-                                <p>{{ $product->seller->phone }}</p>
-                            @endif
                             @if(!empty($product->seller->email))
                                 <p>{{ $product->seller->email }}</p>
                             @endif
                         @else
                             <p>Seller information is not available.</p>
                         @endif
+                        <p>
+                            <span class="font-medium">Contact phone:</span>
+                            <a href="tel:+939569985725" class="break-all text-emerald-700 hover:underline">+939569985725</a>
+                        </p>
                     </div>
                 </div>
             </div>
@@ -84,18 +120,25 @@
                     <span class="text-base font-semibold text-orange-600 sm:text-lg">₱{{ number_format($product->price, 2) }}</span>
                 </div>
                 <div class="mt-4">
-                    @auth
-                        <form action="{{ route('cart.add', $product) }}" method="POST" class="space-y-3">
-                            @csrf
-                            <div>
-                                <label class="block text-sm font-medium text-slate-700">Quantity</label>
-                                <input type="number" name="quantity" min="1" value="1" class="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-orange-500 focus:ring-2 focus:ring-orange-100 sm:rounded-2xl sm:px-4 sm:py-3" />
-                            </div>
-                            <button type="submit" class="w-full rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-orange-700 sm:rounded-2xl sm:py-3">Add to Cart</button>
-                        </form>
+                    @if($product->is_arindo)
+                        <a href="{{ route('profile.notifications', ['recipient_id' => $product->seller_id, 'product_id' => $product->id]) }}" class="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-800 sm:rounded-2xl sm:py-3">
+                            <i class="fas fa-comment-dots" aria-hidden="true"></i>
+                            Message seller
+                        </a>
                     @else
-                        <a href="{{ route('login') }}" class="inline-flex w-full items-center justify-center rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-orange-700 sm:rounded-2xl sm:py-3">Login to Add</a>
-                    @endauth
+                        @auth
+                            <form action="{{ route('cart.add', $product) }}" method="POST" class="space-y-3">
+                                @csrf
+                                <div>
+                                    <label class="block text-sm font-medium text-slate-700">Quantity</label>
+                                    <input type="number" name="quantity" min="1" value="1" class="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-orange-500 focus:ring-2 focus:ring-orange-100 sm:rounded-2xl sm:px-4 sm:py-3" />
+                                </div>
+                                <button type="submit" class="w-full rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-orange-700 sm:rounded-2xl sm:py-3">Add to Cart</button>
+                            </form>
+                        @else
+                            <a href="{{ route('login') }}" class="inline-flex w-full items-center justify-center rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-orange-700 sm:rounded-2xl sm:py-3">Login to Add</a>
+                        @endauth
+                    @endif
                 </div>
             </div>
 
@@ -135,10 +178,10 @@
                 @csrf
                 <div>
                     <label for="rating" class="block text-sm font-medium text-slate-700">Rating</label>
-                    <div class="-mt-1 flex flex-row items-center gap-1" role="radiogroup" aria-label="Product rating" dir="ltr">
+                    <div class="-mt-1 flex flex-row items-center gap-1" role="radiogroup" aria-label="Product rating" dir="ltr" data-rating-picker style="direction: ltr; flex-direction: row;">
                         @for($rating = 1; $rating <= 5; $rating++)
                             <input id="rating-{{ $rating }}" type="radio" name="rating" value="{{ $rating }}" required class="peer sr-only" {{ old('rating') == $rating ? 'checked' : '' }}>
-                            <label for="rating-{{ $rating }}" class="cursor-pointer text-2xl leading-8 text-gray-300 transition hover:text-amber-400 peer-checked:text-amber-500 sm:text-3xl sm:leading-10" title="{{ $rating }} out of 5 stars">&#9733;</label>
+                            <label for="rating-{{ $rating }}" data-rating-value="{{ $rating }}" class="cursor-pointer text-2xl leading-8 text-gray-300 transition hover:text-amber-400 peer-checked:text-amber-500 sm:text-3xl sm:leading-10" title="{{ $rating }} out of 5 stars">&#9733;</label>
                         @endfor
                     </div>
                     @error('rating')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
@@ -176,3 +219,55 @@
     </section>
 </div>
 @endsection
+
+@push('scripts')
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            document.querySelectorAll('[data-rating-picker]').forEach(function (picker) {
+                const inputs = Array.from(picker.querySelectorAll('input[type="radio"]'));
+                const labels = Array.from(picker.querySelectorAll('[data-rating-value]'));
+                const selectedRating = function () {
+                    return Number(picker.querySelector('input[type="radio"]:checked')?.value || 0);
+                };
+                const paintStars = function (rating, preview) {
+                    labels.forEach(function (label) {
+                        const active = Number(label.dataset.ratingValue) <= rating;
+                        label.style.color = active
+                            ? (preview ? '#fbbf24' : '#f59e0b')
+                            : '#d1d5db';
+                    });
+                };
+
+                inputs.forEach(function (input) {
+                    input.addEventListener('change', function () {
+                        paintStars(Number(input.value), false);
+                    });
+                });
+
+                picker.addEventListener('pointerover', function (event) {
+                    const label = event.target instanceof Element
+                        ? event.target.closest('[data-rating-value]')
+                        : null;
+                    if (label && picker.contains(label)) {
+                        paintStars(Number(label.dataset.ratingValue), true);
+                    }
+                });
+                picker.addEventListener('pointerleave', function () {
+                    paintStars(selectedRating(), false);
+                });
+                picker.addEventListener('focusin', function (event) {
+                    if (event.target instanceof HTMLInputElement && event.target.type === 'radio') {
+                        paintStars(Number(event.target.value), true);
+                    }
+                });
+                picker.addEventListener('focusout', function (event) {
+                    if (!picker.contains(event.relatedTarget)) {
+                        paintStars(selectedRating(), false);
+                    }
+                });
+
+                paintStars(selectedRating(), false);
+            });
+        });
+    </script>
+@endpush

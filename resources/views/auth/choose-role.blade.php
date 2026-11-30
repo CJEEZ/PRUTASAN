@@ -114,7 +114,7 @@
             </form>
 
             <div class="mt-6 text-center">
-                <form method="POST" action="{{ route('logout') }}" class="inline">
+                <form method="POST" action="{{ route('logout') }}" class="inline" onsubmit="return confirm('Are you sure you want to log out?');">
                     @csrf
                     <button type="submit" class="text-sm text-gray-600 hover:text-gray-800 transition">
                         <i class="fas fa-sign-out-alt mr-1"></i>

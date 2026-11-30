@@ -23,18 +23,44 @@ class PaymentMethod extends Model
         'bank_name',
         'account_name',
         'account_number',
+        'payout_account_number',
         'is_default',
     ];
 
     protected $hidden = [
         'cvv',
+        'payout_account_number',
     ];
 
     protected $casts = [
         'is_default' => 'boolean',
         'expiry_month' => 'integer',
         'expiry_year' => 'integer',
+        'payout_account_number' => 'encrypted',
     ];
+
+    public function scopeAvailableForSellerWithdrawal($query)
+    {
+        return $query->whereNull('deleted_at')
+            ->where(function ($query): void {
+                $query->where(function ($query): void {
+                    $query->where('type', 'bank')
+                        ->whereNotNull('bank_name')
+                        ->where('bank_name', '!=', '')
+                        ->whereNotNull('account_name')
+                        ->where('account_name', '!=', '')
+                        ->whereNotNull('account_number')
+                        ->where('account_number', '!=', '');
+                })->orWhere(function ($query): void {
+                    $query->where('type', 'card')
+                        ->where('card_type', 'gcash')
+                        ->whereNotNull('card_holder_name')
+                        ->where('card_holder_name', '!=', '')
+                        ->whereNotNull('payout_account_number')
+                        ->where('payout_account_number', '!=', '');
+                });
+            });
+    }
 
     public function user()
     {

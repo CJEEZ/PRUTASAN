@@ -11,7 +11,46 @@ class LoginFlowTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_customer_registration_shows_success_message_without_logging_in(): void
+    public function test_login_and_registration_pages_share_the_auth_design(): void
+    {
+        $this->get(route('login'))
+            ->assertOk()
+            ->assertSee('auth-glass-card', false)
+            ->assertSee('rgba(255, 255, 255, 0.72)', false)
+            ->assertSee('perspective(1000px)', false)
+            ->assertSee('video/hero-fruits.mp4')
+            ->assertSee('autoplay', false)
+            ->assertSee('loop', false)
+            ->assertSee('muted', false)
+            ->assertSee('playsinline', false)
+            ->assertDontSee('poster=', false)
+            ->assertDontSee('auth-road-background.jpg')
+            ->assertSeeInOrder([
+                '<nav class="mobile-bottom-nav md:hidden">',
+                'href="'.route('home').'"',
+                'href="'.route('catalog.index').'"',
+                'href="'.route('login').'"',
+                '<span>Log in</span>',
+                '</nav>',
+            ], false);
+
+        $this->get(route('register'))
+            ->assertOk()
+            ->assertSee('auth-glass-card', false)
+            ->assertSee('rgba(255, 255, 255, 0.72)', false)
+            ->assertSee('perspective(1000px)', false)
+            ->assertSee('video/hero-fruits.mp4')
+            ->assertSee('autoplay', false)
+            ->assertSee('loop', false)
+            ->assertSee('muted', false)
+            ->assertSee('playsinline', false)
+            ->assertDontSee('poster=', false)
+            ->assertDontSee('auth-road-background.jpg')
+            ->assertSee('Create Customer Account')
+            ->assertSee('Create Driver Account');
+    }
+
+    public function test_customer_registration_logs_in_and_redirects_to_the_dashboard(): void
     {
         $this->withoutMiddleware();
 
@@ -23,9 +62,8 @@ class LoginFlowTest extends TestCase
             'role' => 'customer',
         ]);
 
-        $response->assertRedirect(route('register'));
-        $response->assertSessionHas('signup_success', 'Your customer account has already been created. Please log in with your email and password.');
-        $this->assertGuest();
+        $response->assertRedirect('/');
+        $this->assertAuthenticated();
         $this->assertDatabaseHas('users', [
             'email' => 'customer@example.com',
             'role' => 'customer',
@@ -45,7 +83,7 @@ class LoginFlowTest extends TestCase
         ]);
 
         $response->assertRedirect(route('register'));
-        $response->assertSessionHas('signup_success', 'Your driver account has already been created. Please log in with your email and password.');
+        $response->assertSessionHas('signup_success', 'Your driver account has been created. Please log in with your email and password.');
         $this->assertGuest();
         $this->assertDatabaseHas('users', [
             'email' => 'driver@example.com',
@@ -56,9 +94,9 @@ class LoginFlowTest extends TestCase
     public function test_user_can_login_and_is_redirected_to_dashboard(): void
     {
         $user = User::factory()->create([
-            'email' => 'clarencejohn@02@gmail.com',
+            'email' => 'clarencejohn@example.com',
             'password' => Hash::make('password123'),
-            'role' => 'seller',
+            'role' => 'customer',
         ]);
 
         $response = $this->post('/login', [

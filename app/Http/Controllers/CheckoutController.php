@@ -14,7 +14,13 @@ use App\Models\User;
 use App\Models\Notification;
 use App\Services\CartService;
 use App\Services\GeocodingService;
+use App\Services\OrientalMindoroLocationService;
+use App\Services\OrderMessageService;
 use App\Services\PayMongoService;
+use App\Services\CommissionRate;
+use App\Services\SalesTax;
+use App\Services\ShippingFee;
+use Illuminate\Validation\Rule;
 
 class CheckoutController extends Controller
 {
@@ -79,8 +85,15 @@ class CheckoutController extends Controller
         }
 
         $subtotal = $cartItems->sum('subtotal');
-        $shipping = 50;
+        $shippingFee = $cartItems->isEmpty() ? 0 : app(ShippingFee::class)->amount();
+        $shipping = $shippingFee;
         $total = $subtotal + $shipping;
+        $salesTax = app(SalesTax::class);
+        $taxRate = $salesTax->percentage();
+        $taxShipping = $salesTax->shippingIsTaxable();
+        $itemsTaxAmount = $this->taxAmountInCents($cartItems, 0, $taxRate, false, $salesTax) / 100;
+        $taxAmount = $this->taxAmountInCents($cartItems, $shipping, $taxRate, $taxShipping, $salesTax) / 100;
+        $municipalities = app(OrientalMindoroLocationService::class)->municipalities();
         $defaultAddress = $user->addresses()
             ->where('is_default', true)
             ->latest()
@@ -92,7 +105,13 @@ class CheckoutController extends Controller
             'subtotal' => $subtotal,
             'shipping' => $shipping,
             'total' => $total,
+            'shippingFee' => $shippingFee,
+            'taxRate' => $taxRate,
+            'taxAmount' => $taxAmount,
+            'itemsTaxAmount' => $itemsTaxAmount,
+            'taxShipping' => $taxShipping,
             'defaultAddress' => $defaultAddress,
+            'municipalities' => $municipalities,
             'paymongoConfigured' => filled(config('services.paymongo.secret_key')),
         ]);
     }
@@ -163,23 +182,64 @@ class CheckoutController extends Controller
         return redirect()->route('cart.show')->with('info', 'Checkout canceled. Your item was added to the cart.');
     }
 
-    public function process(Request $request, PayMongoService $payMongo, GeocodingService $geocoding)
+    public function process(
+        Request $request,
+        PayMongoService $payMongo,
+        GeocodingService $geocoding,
+        OrientalMindoroLocationService $locations,
+        OrderMessageService $orderMessages,
+        ShippingFee $shippingFee
+    )
     {
-        $validated = $request->validate([
-            'name' => 'required|string|max:255',
-            'phone' => 'required|string|max:20',
-            'address' => 'required|string|max:255',
-            'barangay' => 'required|string|max:255',
-            'city' => 'required|string|max:255',
-            'province' => 'required|string|max:255',
-            'postal_code' => 'required|string|max:10',
-            'latitude' => 'nullable|numeric|between:-90,90',
-            'longitude' => 'nullable|numeric|between:-180,180',
-            'payment_method' => 'required|in:cod,gcash',
+        $request->merge([
+            'shipping_method' => $request->input('shipping_method', Order::SHIPPING_METHOD_IN_HOUSE_RIDER),
         ]);
+        $shippingMethod = (string) $request->input('shipping_method');
+        $isFarmPickup = $shippingMethod === Order::SHIPPING_METHOD_FARM_PICKUP;
+        $municipality = $isFarmPickup
+            ? null
+            : $locations->municipalityByName((string) $request->input('city'));
+        $rules = [
+            'name' => 'required|string|max:255',
+            'phone' => ['required', 'string', 'max:20', 'regex:/^(?:\+?63|0)9(?:[\s-]?[0-9]){9}$/'],
+            'shipping_method' => ['required', Rule::in(array_keys(Order::SHIPPING_METHODS))],
+            'payment_method' => 'required|in:cod,qrph',
+        ];
 
-        if ($validated['payment_method'] === 'gcash' && !config('services.paymongo.secret_key')) {
-            return redirect()->back()->withInput()->with('error', 'Online GCash payment is not configured yet. Please use COD or contact support.');
+        if ($isFarmPickup) {
+            $rules += [
+                'address' => ['nullable', 'string', 'max:255'],
+                'barangay' => ['nullable', 'string', 'max:255'],
+                'city' => ['nullable', 'string', 'max:255'],
+                'province' => ['nullable', 'string', 'max:255'],
+                'postal_code' => ['nullable', 'string', 'max:10'],
+            ];
+        } else {
+            $rules += [
+                'address' => 'required|string|max:255',
+                'barangay' => ['required', 'string', Rule::in($municipality['barangays'] ?? [])],
+                'city' => ['required', 'string', Rule::in($locations->municipalityNames())],
+                'province' => ['required', 'string', Rule::in([$locations->province()])],
+                'postal_code' => ['required', 'string', Rule::in($locations->postalCodes())],
+            ];
+        }
+
+        $validated = $request->validate($rules);
+
+        if (! $isFarmPickup && $municipality === null) {
+            return back()
+                ->withErrors(['city' => 'Choose a municipality or city in Oriental Mindoro.'])
+                ->withInput();
+        }
+
+        if (! $isFarmPickup && $municipality['postal_code'] !== $validated['postal_code']) {
+            return back()
+                ->withErrors(['postal_code' => 'The postal code must match the selected municipality.'])
+                ->withInput();
+        }
+
+        if ($validated['payment_method'] === 'qrph' && !config('services.paymongo.secret_key')) {
+            return redirect()->back()->withInput()->with('error', 'Online QR Ph payment is not configured yet. Please use COD or contact support.');
         }
 
         $orderNumber = 'F2W-' . time();
@@ -225,12 +285,17 @@ class CheckoutController extends Controller
         }
 
         $subtotal = $cartItems->sum('subtotal');
-        $shipping = 50;
+        $shipping = $cartItems->isEmpty() || $isFarmPickup ? 0 : $shippingFee->amount();
         $total = $subtotal + $shipping;
+        $salesTax = app(SalesTax::class);
+        $taxRate = $salesTax->percentage();
+        $taxShipping = $salesTax->shippingIsTaxable();
+        $taxAmount = $this->taxAmountInCents($cartItems, $shipping, $taxRate, $taxShipping, $salesTax) / 100;
+        $commissionRate = $isFarmPickup ? 0 : app(CommissionRate::class)->percentage();
 
         // Use transaction to ensure order, items and stock updates are saved together
         try {
-            DB::transaction(function () use ($orderNumber, $validated, $subtotal, $shipping, $total, $cartItems) {
+            DB::transaction(function () use ($orderNumber, $validated, $shippingMethod, $isFarmPickup, $locations, $subtotal, $shipping, $total, $cartItems, $orderMessages, $commissionRate, $taxRate, $taxAmount, $taxShipping) {
                 // Lock and check stock for each product first
                 foreach ($cartItems as $item) {
                     $p = Product::where('id', $item->product->id)->lockForUpdate()->first();
@@ -249,19 +314,23 @@ class CheckoutController extends Controller
                     'user_id' => Auth::id(),
                     'order_number' => $orderNumber,
                     'status' => 'pending',
+                    'shipping_method' => $shippingMethod,
                     'payment_method' => $validated['payment_method'],
                     'full_name' => $validated['name'],
                     'phone' => $validated['phone'],
-                    'street_address' => $validated['address'],
-                    'barangay' => $validated['barangay'],
-                    'city' => $validated['city'],
-                    'province' => $validated['province'],
-                    'postal_code' => $validated['postal_code'],
-                    'latitude' => $validated['latitude'] ?? null,
-                    'longitude' => $validated['longitude'] ?? null,
+                    'sms_notifications_enabled' => filled(config('services.iprog_sms.api_token')),
+                    'street_address' => $isFarmPickup ? 'Pickup location to be arranged with seller' : $validated['address'],
+                    'barangay' => $isFarmPickup ? 'N/A' : $validated['barangay'],
+                    'city' => $isFarmPickup ? 'N/A' : $validated['city'],
+                    'province' => $isFarmPickup ? $locations->province() : $validated['province'],
+                    'postal_code' => $isFarmPickup ? 'N/A' : $validated['postal_code'],
                     'subtotal' => $subtotal,
                     'shipping' => $shipping,
                     'total' => $total,
+                    'commission_rate' => $commissionRate,
+                    'tax_rate' => $taxRate,
+                    'tax_amount' => $taxAmount,
+                    'tax_shipping' => $taxShipping,
                 ]);
 
                 User::where('role', 'admin')->each(function ($admin) use ($order): void {
@@ -291,6 +360,8 @@ class CheckoutController extends Controller
                     }
                 }
 
+                $orderMessages->sendNewOrderMessages($order);
+
                 Log::info("Order Created: User ID " . Auth::id() . ", Order #$orderNumber, Total: ₱$total");
             });
         } catch (\Throwable $e) {
@@ -299,9 +370,11 @@ class CheckoutController extends Controller
         }
 
         $order = Order::where('order_number', $orderNumber)->firstOrFail();
-        $geocoding->populateOrderCoordinates($order);
+        if (! $order->isFarmPickup()) {
+            $geocoding->populateOrderCoordinates($order);
+        }
 
-        if ($validated['payment_method'] === 'gcash') {
+        if ($validated['payment_method'] === 'qrph') {
             try {
                 $lineItems = $cartItems->map(function ($item): array {
                     return [
@@ -311,12 +384,14 @@ class CheckoutController extends Controller
                         'quantity' => (int) $item->quantity,
                     ];
                 })->values()->all();
-                $lineItems[] = [
-                    'currency' => 'PHP',
-                    'amount' => (int) round($shipping * 100),
-                    'name' => 'Shipping',
-                    'quantity' => 1,
-                ];
+                if ($shipping > 0) {
+                    $lineItems[] = [
+                        'currency' => 'PHP',
+                        'amount' => (int) round($shipping * 100),
+                        'name' => 'Shipping',
+                        'quantity' => 1,
+                    ];
+                }
 
                 $session = $payMongo->createCheckoutSession($order->id, $order->order_number, $lineItems);
                 $sessionId = $session['id'] ?? null;
@@ -348,5 +423,20 @@ class CheckoutController extends Controller
 
         // Redirect to profile where users can track their orders
         return redirect()->route('profile.show')->with('success', "Order #$orderNumber has been placed successfully! You can track it below.");
+    }
+
+    private function taxAmountInCents(iterable $cartItems, float $shipping, float $taxRate, bool $taxShipping, SalesTax $salesTax): int
+    {
+        $taxAmountCents = 0;
+
+        foreach ($cartItems as $item) {
+            $taxAmountCents += $salesTax->includedTaxInCents($item->subtotal, $taxRate);
+        }
+
+        if ($taxShipping) {
+            $taxAmountCents += $salesTax->includedTaxInCents($shipping, $taxRate);
+        }
+
+        return $taxAmountCents;
     }
 }

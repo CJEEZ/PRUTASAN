@@ -27,7 +27,7 @@ class PayMongoService
             'data' => [
                 'attributes' => [
                     'line_items' => $lineItems,
-                    'payment_method_types' => ['gcash'],
+                    'payment_method_types' => ['qrph'],
                     'description' => 'Order ' . $orderNumber,
                     'send_email_receipt' => false,
                     'metadata' => [

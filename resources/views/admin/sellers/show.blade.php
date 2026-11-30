@@ -59,7 +59,7 @@
                         </div>
                         <div>
                             <label class="text-xs font-semibold text-gray-500 uppercase">Member Since</label>
-                            <p class="text-gray-900">{{ $seller->created_at->format('M d, Y') }}</p>
+                            <p class="text-gray-900">{{ $seller->created_at->copy()->setTimezone('Asia/Manila')->format('M d, Y') }}</p>
                         </div>
                     </div>
 
@@ -111,45 +111,45 @@
             <!-- Stats and Products -->
             <div class="lg:col-span-2">
                 <!-- Stats -->
-                <div class="grid grid-cols-2 gap-4 mb-6">
-                    <div class="bg-white rounded-lg shadow-md p-6">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mb-4 sm:mb-6">
+                    <div class="bg-white rounded-lg shadow-md p-4 sm:p-6">
                         <div class="flex items-center justify-between">
                             <div>
                                 <p class="text-gray-500 text-sm">Total Products</p>
-                                <p class="text-3xl font-bold text-gray-900">{{ $totalProducts }}</p>
+                                <p class="text-2xl sm:text-3xl font-bold text-gray-900">{{ $totalProducts }}</p>
                             </div>
-                            <i class="fas fa-box text-4xl text-blue-400 opacity-20"></i>
+                            <i class="fas fa-box text-3xl sm:text-4xl text-blue-400 opacity-20"></i>
                         </div>
                     </div>
-                    <div class="bg-white rounded-lg shadow-md p-6">
+                    <div class="bg-white rounded-lg shadow-md p-4 sm:p-6">
                         <div class="flex items-center justify-between">
                             <div>
                                 <p class="text-gray-500 text-sm">Active Products</p>
-                                <p class="text-3xl font-bold text-gray-900">{{ $activeProducts }}</p>
+                                <p class="text-2xl sm:text-3xl font-bold text-gray-900">{{ $activeProducts }}</p>
                             </div>
-                            <i class="fas fa-check-circle text-4xl text-green-400 opacity-20"></i>
+                            <i class="fas fa-check-circle text-3xl sm:text-4xl text-green-400 opacity-20"></i>
                         </div>
                     </div>
                 </div>
 
                 <!-- Sales Stats -->
-                <div class="grid grid-cols-2 gap-4 mb-6">
-                    <div class="bg-white rounded-lg shadow-md p-6">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mb-4 sm:mb-6">
+                    <div class="bg-white rounded-lg shadow-md p-4 sm:p-6">
                         <div class="flex items-center justify-between">
                             <div>
                                 <p class="text-gray-500 text-sm">Total Orders</p>
-                                <p class="text-3xl font-bold text-gray-900">{{ $totalOrders }}</p>
+                                <p class="text-2xl sm:text-3xl font-bold text-gray-900">{{ $totalOrders }}</p>
                             </div>
-                            <i class="fas fa-shopping-cart text-4xl text-purple-400 opacity-20"></i>
+                            <i class="fas fa-shopping-cart text-3xl sm:text-4xl text-purple-400 opacity-20"></i>
                         </div>
                     </div>
-                    <div class="bg-white rounded-lg shadow-md p-6">
+                    <div class="bg-white rounded-lg shadow-md p-4 sm:p-6">
                         <div class="flex items-center justify-between">
                             <div>
                                 <p class="text-gray-500 text-sm">Total Sales</p>
-                                <p class="text-3xl font-bold text-gray-900">₱{{ number_format($totalSales, 2) }}</p>
+                                <p class="text-2xl sm:text-3xl font-bold text-gray-900">₱{{ number_format($totalSales, 2) }}</p>
                             </div>
-                            <i class="fas fa-credit-card text-4xl text-green-400 opacity-20"></i>
+                            <i class="fas fa-credit-card text-3xl sm:text-4xl text-green-400 opacity-20"></i>
                         </div>
                     </div>
                 </div>

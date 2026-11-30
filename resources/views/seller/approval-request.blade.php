@@ -5,8 +5,8 @@
     <div class="max-w-2xl mx-auto">
         <!-- Header -->
         <div class="mb-8">
-            <h1 class="text-3xl sm:text-4xl font-bold text-gray-800 mb-2">Seller Approval</h1>
-            <p class="text-gray-600">Please provide your shop information for admin approval</p>
+            <h1 class="text-3xl sm:text-4xl font-bold text-gray-800 mb-2">Seller Application</h1>
+            <p class="text-gray-600">Submit your shop information to activate your seller account.</p>
         </div>
 
         <!-- Status Messages -->
@@ -91,7 +91,7 @@
 
                     <!-- Submit Button -->
                     <button type="submit" class="w-full px-6 py-3 bg-orange-600 text-white font-semibold rounded-lg hover:bg-orange-700 transition">
-                        Submit Approval Request
+                        Submit for Admin Approval
                     </button>
                 </form>
             </div>

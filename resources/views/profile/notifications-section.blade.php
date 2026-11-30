@@ -15,21 +15,36 @@
         ->orderBy('name')
         ->limit(10)
         ->get();
+    $requestedRecipientId = request()->integer('recipient_id');
+    $requestedSeller = $requestedRecipientId
+        ? \App\Models\User::query()->whereKey($requestedRecipientId)->where('role', 'seller')->first()
+        : null;
+
+    if ($requestedSeller && !$profileUsers->contains('id', $requestedSeller->id)) {
+        $profileUsers->prepend($requestedSeller);
+    }
 
     // Get conversations where the current user is one of the participants
     $conversations = \App\Models\Conversation::query()
+        ->withCount(['messages as unread_messages_count' => function ($query) use ($currentUser) {
+            $query->where('is_read', false)
+                ->where(function ($messageQuery) use ($currentUser) {
+                    $messageQuery->whereNull('sender_id')
+                        ->orWhere('sender_id', '!=', $currentUser->id);
+                });
+        }])
         ->where(function ($query) use ($currentUser) {
             if ($currentUser) {
                 $query->where('user_id_1', $currentUser->id)
                     ->orWhere('user_id_2', $currentUser->id);
             }
 
-            $allowedCustomerRoles = ['customer', 'admin', 'driver'];
+            $allowedCustomerRoles = ['customer', 'admin', 'driver', 'seller'];
 
             $query->orWhere(function ($roleQuery) use ($currentUser, $allowedCustomerRoles) {
                 $roleQuery->whereNull('user_id_1')
                     ->whereNull('user_id_2')
-                    ->whereRaw('LOWER(target_role) IN (?, ?, ?)', $allowedCustomerRoles)
+                    ->whereRaw('LOWER(target_role) IN (?, ?, ?, ?)', $allowedCustomerRoles)
                     ->whereExists(function ($subQuery) use ($currentUser) {
                         $subQuery->from('inquiries')
                             ->whereColumn('inquiries.conversation_id', 'conversations.id')
@@ -96,7 +111,7 @@
 
         $peerRole = strtolower($peer->role ?? '');
         $conversationRole = strtolower($conversation->target_role ?? '');
-        $allowedCustomerRoles = ['customer', 'admin', 'driver'];
+        $allowedCustomerRoles = ['customer', 'admin', 'driver', 'seller'];
         if (!in_array($peerRole, $allowedCustomerRoles, true) && !in_array($conversationRole, $allowedCustomerRoles, true)) {
             continue;
         }
@@ -114,7 +129,7 @@
                 'role' => $peer->role ?: ucfirst($conversation->target_role ?: 'Support'),
                 'status' => $peer instanceof \App\Models\User && $peer->isOnline() ? 'online' : 'away',
                 'away_minutes' => $peer instanceof \App\Models\User ? $peer->awayMinutes() : null,
-                'badge' => '',
+                'badge' => 0,
                 'profile_photo' => $peer?->profile_photo_url ?: null,
                 'avatar' => strtoupper(substr(($peer->name ?: 'Support team'), 0, 2)),
                 'messageCount' => 0,
@@ -123,15 +138,30 @@
             ];
         }
 
+        $contactMap[$key]['badge'] += $conversation->unread_messages_count;
+
         // Load messages for this conversation
-        $messages = $conversation->messages()->latest()->limit(50)->get()->reverse();
+        $messages = $conversation->messages()->with('product.category')->latest()->limit(50)->get()->reverse();
 
         foreach ($messages as $msg) {
             $isOutgoing = $msg->sender_id === $currentUser?->id;
+            $isArindoMessage = $msg->product
+                && $msg->product->is_arindo
+                && $msg->category !== \App\Models\Inquiry::CATEGORY_ARINDO_AUTO_REPLY;
+            $customerCanViewArindo = in_array(strtolower((string) $currentUser?->role), ['customer', 'user'], true)
+                && strtolower((string) ($peer->role ?? '')) === 'seller'
+                && (int) $msg->product?->seller_id === (int) ($peer->id ?? 0);
             $contactMap[$key]['messages'][] = [
                 'direction' => $isOutgoing ? 'outgoing' : 'incoming',
                 'text' => $msg->message,
                 'time' => $msg->created_at?->format('H:i') ?? 'Now',
+                'is_auto_reply' => $msg->category === \App\Models\Inquiry::CATEGORY_ARINDO_AUTO_REPLY,
+                'arindo' => $isArindoMessage && (
+                    (int) $msg->product->seller_id === (int) ($currentUser->id ?? 0)
+                    || $customerCanViewArindo
+                )
+                    ? \App\Support\ArindoMessageContext::fromProduct($msg->product)
+                    : null,
             ];
             $contactMap[$key]['messageCount']++;
         }
@@ -164,7 +194,7 @@
             'role' => ucfirst($profileUser->role ?? 'member'),
             'status' => $profileUser->isOnline() ? 'online' : 'away',
             'away_minutes' => $profileUser->awayMinutes(),
-            'badge' => '',
+            'badge' => 0,
             'profile_photo' => $profileUser->profile_photo_url ?: null,
             'avatar' => strtoupper(substr($profileUser->name, 0, 2)),
             'messageCount' => 0,
@@ -177,7 +207,7 @@
         return strtotime($contact['lastActive'] ?? now());
     })->values()->all();
 
-    $activeContact = $contacts[0] ?? [
+    $activeContact = ($requestedSeller ? collect($contacts)->firstWhere('user_id', $requestedSeller->id) : null) ?? $contacts[0] ?? [
         'name' => 'Support team',
         'email' => 'support@fruitexpress.com',
         'role' => 'admin',
@@ -217,7 +247,7 @@
         </div>
     </div>
 
-    <div class="grid md:grid-cols-[240px_minmax(0,1fr)]">
+    <div class="grid min-w-0 md:grid-cols-[240px_minmax(0,1fr)]">
         <aside data-contact-index class="border-b border-emerald-100 bg-slate-50 md:block md:border-b-0 md:border-r">
             <div class="flex items-center justify-between border-b border-emerald-100 px-3 py-2">
                 <h4 class="text-sm font-bold uppercase tracking-[0.25em] text-slate-500">Inbox</h4>
@@ -227,7 +257,7 @@
             <div class="space-y-1.5 p-2">
                 @if(count($contacts) > 0)
                     @foreach($contacts as $contact)
-                        <button type="button" data-contact-item data-user-id="{{ $contact['user_id'] ?? '' }}" data-name="{{ $contact['name'] }}" data-email="{{ $contact['email'] ?? '' }}" data-role="{{ $contact['role'] ?? 'Support' }}" data-score="{{ $contact['score'] ?? 0 }}" data-avatar-image="{{ $contact['profile_photo'] ?? '' }}" data-thread-messages='{{ json_encode($contact['messages'] ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}' class="{{ $loop->first ? 'bg-white shadow-sm ring-1 ring-emerald-100' : 'bg-transparent hover:bg-white/80' }} flex min-h-[44px] w-full items-center gap-1.5 rounded-lg px-1.5 py-1.5 text-left transition">
+                        <button type="button" data-contact-item data-user-id="{{ $contact['user_id'] ?? '' }}" data-name="{{ $contact['name'] }}" data-email="{{ $contact['email'] ?? '' }}" data-role="{{ $contact['role'] ?? 'Support' }}" data-score="{{ $contact['score'] ?? 0 }}" data-avatar-image="{{ $contact['profile_photo'] ?? '' }}" data-thread-messages='{{ json_encode($contact['messages'] ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}' class="{{ ($contact['user_id'] ?? null) === ($activeContact['user_id'] ?? null) ? 'bg-white shadow-sm ring-1 ring-emerald-100' : 'bg-transparent hover:bg-white/80' }} flex min-h-[44px] w-full items-center gap-1.5 rounded-lg px-1.5 py-1.5 text-left transition">
                             <div class="relative">
                                 @if(!empty($contact['profile_photo']))
                                     <img src="{{ $contact['profile_photo'] }}" alt="{{ $contact['name'] }}" class="h-11 w-11 rounded-full object-cover">
@@ -241,8 +271,8 @@
                             <div class="min-w-0 flex-1">
                                 <div class="flex items-center justify-between gap-2">
                                     <p class="truncate text-xs font-semibold text-slate-800">{{ $contact['name'] }}</p>
-                                    @if($contact['badge'])
-                                        <span class="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">{{ $contact['badge'] }}</span>
+                                    @if($contact['badge'] > 0)
+                                        <span class="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white" aria-label="{{ $contact['badge'] }} unread messages">{{ $contact['badge'] > 99 ? '99+' : $contact['badge'] }}</span>
                                     @endif
                                 </div>
                                 <p class="truncate text-[10px] text-slate-500">{{ $contact['role'] }}</p>
@@ -259,7 +289,7 @@
             </div>
         </aside>
 
-        <main data-chat-panel class="hidden min-h-[300px] flex-col bg-white md:flex">
+        <main data-chat-panel class="hidden min-h-[360px] min-w-0 flex-col bg-white md:flex">
             <header class="flex items-center justify-between gap-1.5 border-b border-emerald-100 px-2 py-2 sm:px-3">
                 <div class="flex min-w-0 items-center gap-1.5">
                     <button type="button" data-mobile-messages-back class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100 md:hidden" aria-label="Back to messages">
@@ -297,11 +327,11 @@
                 </div>
             </header>
 
-            <div data-chat-thread class="h-[220px] min-h-[160px] max-h-[45vh] space-y-2 overflow-y-auto bg-[radial-gradient(circle_at_top,_rgba(16,185,129,0.08),_transparent_30%)] p-2.5 sm:h-[260px] sm:max-h-[50vh] sm:p-3">
+            <div data-chat-thread class="h-[360px] min-h-[240px] max-h-[55vh] space-y-2 overflow-y-auto bg-[radial-gradient(circle_at_top,_rgba(16,185,129,0.08),_transparent_30%)] p-4 sm:h-[420px] sm:max-h-[60vh] sm:p-5">
                 @foreach($activeContact['messages'] as $message)
                     <div class="flex {{ $message['direction'] === 'incoming' ? 'justify-start' : 'justify-end' }}">
                         <div class="max-w-[80%] rounded-xl px-3 py-2 shadow-sm {{ $message['direction'] === 'incoming' ? 'bg-slate-100 text-slate-700' : 'bg-emerald-600 text-white' }}">
-                            <p class="text-xs leading-5 sm:text-sm">{{ $message['text'] }}</p>
+                            <p class="whitespace-pre-line break-words text-xs leading-5 sm:text-sm">{{ $message['text'] }}</p>
                             <span class="mt-1 block text-[9px] font-medium {{ $message['direction'] === 'incoming' ? 'text-slate-500' : 'text-emerald-100' }}">{{ $message['time'] }}</span>
                         </div>
                     </div>
@@ -318,15 +348,31 @@
                 </div>
             </div>
 
-            <form data-chat-form data-recipient-id="{{ $activeContact['user_id'] ?? '' }}" data-recipient-name="{{ $activeContact['name'] }}" data-recipient-email="{{ $activeContact['email'] ?? '' }}" data-recipient-role="{{ $activeContact['role'] ?? 'Support' }}" method="POST" action="{{ route('inquiries.store') }}" class="sticky bottom-0 z-10 mx-auto mt-auto w-full max-w-2xl border-t border-emerald-100 bg-white p-2.5 sm:p-3">
+            <form data-chat-form data-recipient-id="{{ $activeContact['user_id'] ?? '' }}" data-recipient-name="{{ $activeContact['name'] }}" data-recipient-email="{{ $activeContact['email'] ?? '' }}" data-recipient-role="{{ $activeContact['role'] ?? 'Support' }}" data-product-id="{{ $messageProduct?->id ?? '' }}" data-product-seller-id="{{ $messageProduct?->seller_id ?? '' }}" method="POST" action="{{ route('inquiries.store') }}" class="z-10 mx-auto mt-auto w-full min-w-0 max-w-2xl shrink-0 border-t border-emerald-100 bg-white p-2 sm:p-3">
                 @csrf
                 <input type="hidden" name="recipient_id" value="{{ $activeContact['user_id'] ?? '' }}">
                 <input type="hidden" name="recipient_name" value="{{ $activeContact['name'] }}">
                 <input type="hidden" name="recipient_email" value="{{ $activeContact['email'] ?? '' }}">
                 <input type="hidden" name="recipient_role" value="{{ $activeContact['role'] ?? 'Support' }}">
-                <div class="flex w-full items-end gap-2 rounded-xl border border-emerald-100 bg-slate-50 p-1.5">
-                    <textarea name="message" data-chat-input rows="1" placeholder="Write a message..." class="max-h-32 min-h-[44px] flex-1 resize-none border-0 bg-transparent px-3 py-2 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none"></textarea>
-                    <button type="submit" class="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-500"><i class="fas fa-paper-plane"></i></button>
+                <input type="hidden" name="product_id" value="{{ $messageProduct && (int) ($activeContact['user_id'] ?? 0) === (int) $messageProduct->seller_id ? $messageProduct->id : '' }}">
+                <div data-arindo-context-card data-seller-id="{{ $messageProduct?->seller_id }}" class="{{ $messageProduct && (int) ($activeContact['user_id'] ?? 0) === (int) $messageProduct->seller_id ? '' : 'hidden' }} mb-3 rounded-xl border border-emerald-100 bg-emerald-50/60 p-3">
+                    @if($messageProduct)
+                        <div class="flex items-start gap-3">
+                            @if($messageProduct->thumbnail || $messageProduct->image_url)
+                                <img src="{{ $messageProduct->thumbnail ? asset('storage/'.$messageProduct->thumbnail) : $messageProduct->image_url }}" alt="{{ $messageProduct->name }}" class="h-16 w-20 shrink-0 rounded-lg object-cover">
+                            @endif
+                            <div class="min-w-0">
+                                <p class="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Arindo property</p>
+                                <p class="font-semibold text-slate-900">{{ $messageProduct->name }}</p>
+                                <p class="text-xs text-slate-600">{{ $messageProduct->location ?: 'Location not provided' }}</p>
+                                <p class="text-xs text-slate-600">Loan: ₱{{ number_format((float) $messageProduct->loan_amount, 2) }} · {{ $messageProduct->term_years ?? 'N/A' }} years</p>
+                            </div>
+                        </div>
+                    @endif
+                </div>
+                <div class="flex w-full min-w-0 items-end gap-1.5 rounded-xl border border-emerald-100 bg-slate-50 p-1.5 sm:gap-2">
+                    <textarea name="message" data-chat-input rows="1" placeholder="Write a message..." class="max-h-32 min-h-[44px] min-w-0 flex-1 resize-none border-0 bg-transparent px-2.5 py-2 text-base text-slate-700 placeholder:text-slate-400 focus:outline-none sm:px-3 sm:text-sm"></textarea>
+                    <button type="submit" class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-500"><i class="fas fa-paper-plane"></i></button>
                 </div>
             </form>
         </main>
@@ -339,6 +385,8 @@
         const contactItems = Array.from(document.querySelectorAll('[data-contact-item]'));
         const profileItems = Array.from(document.querySelectorAll('[data-profile-item]'));
         const form = document.querySelector('[data-chat-form]');
+        const productIdInput = form?.querySelector('input[name="product_id"]');
+        const contextCard = document.querySelector('[data-arindo-context-card]');
         const input = document.querySelector('[data-chat-input]');
         const thread = document.querySelector('[data-chat-thread]');
         const typing = document.querySelector('[data-chat-typing]');
@@ -451,12 +499,36 @@
                 return;
             }
 
-            thread.innerHTML = messages.map(function (message) {
+            thread.replaceChildren();
+
+            messages.forEach(function (message) {
                 const direction = message.direction === 'incoming' ? 'justify-start' : 'justify-end';
                 const bubble = message.direction === 'incoming' ? 'bg-slate-100 text-slate-700' : 'bg-emerald-600 text-white';
                 const timeClass = message.direction === 'incoming' ? 'text-slate-500' : 'text-emerald-100';
-                return '<div class="flex ' + direction + '"><div class="max-w-[80%] rounded-2xl px-4 py-3 shadow-sm ' + bubble + '"><p class="text-sm leading-6">' + (message.text || '') + '</p><span class="mt-2 block text-[10px] font-medium ' + timeClass + '">' + (message.time || 'Now') + '</span></div></div>';
-            }).join('');
+                const row = document.createElement('div');
+                row.className = 'flex ' + direction;
+                const messageBubble = document.createElement('div');
+                messageBubble.className = 'max-w-[80%] rounded-2xl px-4 py-3 shadow-sm ' + bubble;
+                if (message.is_auto_reply) {
+                    const autoReplyLabel = document.createElement('span');
+                    autoReplyLabel.className = 'mb-1 block text-[10px] font-semibold uppercase tracking-wide opacity-75';
+                    autoReplyLabel.textContent = 'Automatic reply';
+                    messageBubble.appendChild(autoReplyLabel);
+                }
+                const text = document.createElement('p');
+                text.className = 'whitespace-pre-line break-words text-sm leading-6';
+                text.textContent = message.text || '';
+                messageBubble.appendChild(text);
+                if (message.arindo && window.appendArindoMessageContext) {
+                    window.appendArindoMessageContext(messageBubble, message.arindo);
+                }
+                const time = document.createElement('span');
+                time.className = 'mt-2 block text-[10px] font-medium ' + timeClass;
+                time.textContent = message.time || 'Now';
+                messageBubble.appendChild(time);
+                row.appendChild(messageBubble);
+                thread.appendChild(row);
+            });
         };
 
         const updateSelectedProfile = function (name, role, avatar, avatarImage, presence, awayMinutes) {
@@ -617,11 +689,18 @@
             const recipientNameInput = form.querySelector('input[name="recipient_name"]');
             const recipientEmailInput = form.querySelector('input[name="recipient_email"]');
             const recipientRoleInput = form.querySelector('input[name="recipient_role"]');
+            const productSellerId = form.dataset.productSellerId || '';
 
             if (recipientIdInput) recipientIdInput.value = userId;
             if (recipientNameInput) recipientNameInput.value = name;
             if (recipientEmailInput) recipientEmailInput.value = email;
             if (recipientRoleInput) recipientRoleInput.value = role;
+            if (productIdInput) {
+                productIdInput.value = userId === productSellerId ? form.dataset.productId || '' : '';
+            }
+            if (contextCard) {
+                contextCard.classList.toggle('hidden', !productSellerId || userId !== productSellerId);
+            }
 
             updateSelectedProfile(name, role, item.dataset.avatar || name.substring(0, 2).toUpperCase() || 'ST', avatarImage, item.dataset.presence || 'away', item.dataset.awayMinutes || '');
             renderThreadMessages(restoredMessages);
@@ -739,6 +818,14 @@
                 });
             });
 
+            const requestedRecipientId = new URLSearchParams(window.location.search).get('recipient_id');
+            const requestedContact = requestedRecipientId
+                ? contactItems.find(function (item) { return item.dataset.userId === requestedRecipientId; })
+                : null;
+            if (requestedContact) {
+                setRecipient(requestedContact);
+            }
+
             form.addEventListener('submit', function (event) {
                 event.preventDefault();
                 const value = input.value.trim();
@@ -775,25 +862,29 @@
                         }
                         return response.json();
                     })
-                    .then(function () {
+                    .then(function (data) {
                         const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
                         const outgoing = {
                             direction: 'outgoing',
                             text: value,
-                            time: time
+                            time: time,
+                            arindo: data.arindo || null
                         };
+                        const newMessages = [outgoing];
+                        if (data.auto_reply) {
+                            newMessages.push(data.auto_reply);
+                        }
 
                         if (threadKey && threadCache[threadKey]) {
-                            threadCache[threadKey].push(outgoing);
+                            threadCache[threadKey].push.apply(threadCache[threadKey], newMessages);
                             persistThreadCache();
                             renderThreadMessages(threadCache[threadKey]);
                         } else {
-                            const newThread = [outgoing];
                             if (threadKey) {
-                                threadCache[threadKey] = newThread;
+                                threadCache[threadKey] = newMessages;
                                 persistThreadCache();
                             }
-                            renderThreadMessages(newThread);
+                            renderThreadMessages(newMessages);
                         }
 
                         input.value = '';

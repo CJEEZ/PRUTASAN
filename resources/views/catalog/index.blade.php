@@ -1,35 +1,40 @@
 @extends('layouts.app')
 
+@section('seo_title', 'Fresh Local Fruits | FruitExpress')
+@section('seo_description', 'Browse fresh local and seasonal fruits from Victoria, Oriental Mindoro. Find quality produce and order convenient delivery with FruitExpress.')
+
 @section('content')
 <div class="pt-0">
 
     <!-- Hero Banner Section -->
-    <div class="catalog-hero rounded-2xl bg-orange-600 py-8 text-white shadow-lg sm:py-10 md:py-12">
-        <div class="mx-auto flex w-full flex-col items-center justify-between gap-6 px-4 sm:px-6 md:flex-row md:gap-8 lg:px-8">
+    <div class="catalog-hero relative isolate overflow-hidden rounded-2xl bg-emerald-900 py-8 text-white shadow-lg sm:py-10 md:py-12">
+        <div aria-hidden="true" class="pointer-events-none absolute inset-0 z-0 overflow-hidden">
+            <video autoplay loop muted playsinline preload="metadata"
+                   poster="{{ asset('Screenshot 2026-07-04 102403.png') }}"
+                   class="hero-background-video absolute inset-0 h-full w-full object-cover object-center">
+                <source src="{{ asset('video/hero-fruits.mp4') }}" type="video/mp4">
+                <img src="{{ asset('Screenshot 2026-07-04 102403.png') }}" alt="">
+            </video>
+            <div class="absolute inset-0 bg-emerald-900/65"></div>
+        </div>
+        <div class="relative z-10 mx-auto flex w-full flex-col items-center justify-between gap-6 px-4 sm:px-6 md:flex-row md:gap-8 lg:px-8">
             <div class="space-y-4 text-center md:w-1/2 md:text-left">
                 <h1 class="text-3xl font-extrabold leading-snug tracking-tight sm:text-4xl md:text-5xl">
-                    Fresh Seasonal Fruits
+                    Fresh Local Fruits
                 </h1>
                 <p class="mx-auto max-w-lg text-base font-light text-white text-opacity-95 sm:text-lg md:mx-0">
                     Delivered straight from the farms of Victoria, Oriental Mindoro. Experience the sweetest, freshest tropical fruits at your doorstep!
                 </p>
                 <div class="flex flex-wrap justify-start gap-1 pt-2 sm:gap-2 sm:pt-3">
-                    <a href="{{ route('catalog.index', ['search' => $searchTerm ?: null]) }}" class="flex h-12 w-12 flex-col items-center justify-center rounded-lg bg-orange-500 p-1 text-center shadow-md transition duration-200 hover:bg-orange-700 sm:h-16 sm:w-16 md:h-20 md:w-20">
+                    <a href="{{ route('catalog.index', ['search' => $searchTerm ?: null]) }}" class="flex h-12 w-12 flex-col items-center justify-center border-0 bg-transparent p-1 text-center shadow-none transition duration-200 hover:scale-105 hover:bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:h-16 sm:w-16 md:h-20 md:w-20">
                         <span class="text-lg sm:text-xl">🥭</span><span class="mt-0.5 text-[8px] font-medium sm:text-[9px]">All Fruits</span>
                     </a>
-                    <a href="{{ route('catalog.index', ['category' => 'tropical', 'search' => $searchTerm ?: null]) }}" class="flex h-12 w-12 flex-col items-center justify-center rounded-lg bg-orange-500 p-1 text-center shadow-md transition duration-200 hover:bg-orange-700 sm:h-16 sm:w-16 md:h-20 md:w-20">
+                    <a href="{{ route('catalog.index', ['category' => 'tropical', 'search' => $searchTerm ?: null]) }}" class="flex h-12 w-12 flex-col items-center justify-center border-0 bg-transparent p-1 text-center shadow-none transition duration-200 hover:scale-105 hover:bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:h-16 sm:w-16 md:h-20 md:w-20">
                         <span class="text-lg sm:text-xl">🍌</span><span class="mt-0.5 text-[8px] font-medium sm:text-[9px]">Tropical</span>
                     </a>
-                    <a href="{{ route('catalog.index', ['seasonal' => 1, 'search' => $searchTerm ?: null]) }}" class="flex h-12 w-12 flex-col items-center justify-center rounded-lg bg-orange-500 p-1 text-center shadow-md transition duration-200 hover:bg-orange-700 sm:h-16 sm:w-16 md:h-20 md:w-20">
+                    <a href="{{ route('catalog.index', ['seasonal' => 1, 'search' => $searchTerm ?: null]) }}" class="flex h-12 w-12 flex-col items-center justify-center border-0 bg-transparent p-1 text-center shadow-none transition duration-200 hover:scale-105 hover:bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:h-16 sm:w-16 md:h-20 md:w-20">
                         <span class="text-lg sm:text-xl">🥥</span><span class="mt-0.5 text-[8px] font-medium sm:text-[9px]">Seasonal</span>
                     </a>
-                </div>
-            </div>
-            <div class="relative mt-2 w-full md:mt-0 md:w-1/2 md:pl-8">
-                <div class="h-36 w-full overflow-hidden rounded-xl shadow-2xl sm:h-48 md:h-64">
-                    <img src="{{ asset('Screenshot 2026-07-04 102403.png') }}"
-                         alt="Fresh tropical fruits from the farm"
-                         class="h-full w-full object-cover object-center">
                 </div>
             </div>
         </div>
@@ -38,20 +43,6 @@
 
     {{-- Expanded to full width based on previous request --}}
     <div class="w-full mx-auto px-4 sm:px-6 lg:px-8">
-
-        <!-- Search Indicator -->
-        @if ($searchTerm)
-        <div class="bg-blue-50 border border-blue-200 text-blue-800 p-3 rounded-lg my-4 flex items-center justify-between shadow-sm">
-            <span class="font-medium text-sm">
-                <i class="fas fa-search mr-2"></i>
-                Searching for: <span class="font-bold">"{{ $searchTerm }}"</span>
-            </span>
-            {{-- Link to clear search but keep current filters (if they exist) --}}
-            <a href="{{ route('catalog.index', array_filter(['category' => $selectedCategorySlug === 'all' ? null : $selectedCategorySlug, 'seasonal' => $isSeasonal ? 1 : null, 'exotic' => $isExotic ? 1 : null])) }}" class="text-blue-600 hover:text-blue-800 text-sm font-semibold">
-                Clear Search <i class="fas fa-times ml-1"></i>
-            </a>
-        </div>
-        @endif
 
         <!-- Category & Filter Bar - CONSOLIDATED to ALL, TROPICAL, SEASONAL, EXOTIC -->
         <div class="flex flex-col gap-3 pt-4 pb-4 sm:flex-row sm:items-center sm:justify-between">

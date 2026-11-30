@@ -17,6 +17,9 @@
         @if(session('success'))
             <div class="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{{ session('success') }}</div>
         @endif
+        @if(session('warning'))
+            <div class="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{{ session('warning') }}</div>
+        @endif
         @if($errors->any())
             <div class="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                 <ul class="list-disc space-y-1 pl-5">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
@@ -54,15 +57,29 @@
             </div>
 
             <div class="driver-metrics flex gap-2 overflow-x-auto pb-1 lg:grid lg:grid-cols-1 lg:overflow-visible">
-                <div class="min-w-[150px] shrink-0 rounded-xl bg-white p-3 shadow-sm ring-1 ring-gray-100 lg:min-w-0"><div class="flex items-center justify-between"><p class="text-xs text-gray-500">Today's earnings</p><i class="fas fa-peso-sign text-sm text-emerald-600"></i></div><p class="mt-2 text-xl font-bold text-gray-900">₱0.00</p><p class="mt-0.5 text-[10px] text-gray-500">Start a delivery to earn</p></div>
-                <div class="min-w-[150px] shrink-0 rounded-xl bg-white p-3 shadow-sm ring-1 ring-gray-100 lg:min-w-0"><div class="flex items-center justify-between"><p class="text-xs text-gray-500">Weekly total</p><i class="fas fa-chart-line text-sm text-blue-600"></i></div><p class="mt-2 text-xl font-bold text-gray-900">₱0.00</p><p class="mt-0.5 text-[10px] text-gray-500">This week's earnings</p></div>
+                <div class="min-w-[150px] shrink-0 rounded-xl bg-white p-3 shadow-sm ring-1 ring-gray-100 lg:min-w-0"><div class="flex items-center justify-between"><p class="text-xs text-gray-500">Today's earnings</p><i class="fas fa-peso-sign text-sm text-emerald-600"></i></div><p class="mt-2 text-xl font-bold text-gray-900">₱{{ number_format((float) $driverPayoutMetrics['today'], 2) }}</p><p class="mt-0.5 text-[10px] text-gray-500">Completed deliveries today</p></div>
+                <div class="min-w-[150px] shrink-0 rounded-xl bg-white p-3 shadow-sm ring-1 ring-gray-100 lg:min-w-0"><div class="flex items-center justify-between"><p class="text-xs text-gray-500">Weekly total</p><i class="fas fa-chart-line text-sm text-blue-600"></i></div><p class="mt-2 text-xl font-bold text-gray-900">₱{{ number_format((float) $driverPayoutMetrics['week'], 2) }}</p><p class="mt-0.5 text-[10px] text-gray-500">This week's completed commissions</p></div>
                 <div class="min-w-[150px] shrink-0 rounded-xl bg-white p-3 shadow-sm ring-1 ring-gray-100 lg:min-w-0"><div class="flex items-center justify-between"><p class="text-xs text-gray-500">On-time rate</p><i class="fas fa-stopwatch text-sm text-orange-600"></i></div><p class="mt-2 text-xl font-bold text-gray-900">100%</p><p class="mt-0.5 text-[10px] text-gray-500">Keep up the good work</p></div>
                 <div class="min-w-[150px] shrink-0 rounded-xl bg-white p-3 shadow-sm ring-1 ring-gray-100 lg:min-w-0"><div class="flex items-center justify-between"><p class="text-xs text-gray-500">Customer rating</p><i class="fas fa-star text-sm text-amber-500"></i></div><p class="mt-2 text-xl font-bold text-gray-900">New</p><p class="mt-0.5 text-[10px] text-gray-500">Build your rating</p></div>
             </div>
 
+            <section class="grid gap-3 sm:grid-cols-3">
+                <div class="rounded-xl bg-white p-4 shadow-sm ring-1 ring-gray-100">
+                    <p class="text-xs text-gray-500">Total commission earned</p>
+                    <p class="mt-2 text-xl font-bold text-emerald-800">₱{{ number_format((float) $driverPayoutMetrics['earned'], 2) }}</p>
+                </div>
+                <div class="rounded-xl bg-orange-50 p-4 shadow-sm ring-1 ring-orange-100">
+                    <p class="text-xs text-orange-700">Pending payout</p>
+                    <p class="mt-2 text-xl font-bold text-orange-900">₱{{ number_format((float) $driverPayoutMetrics['pending'], 2) }}</p>
+                </div>
+                <a href="{{ route('driver.income') }}" class="flex items-center justify-center gap-2 rounded-xl bg-emerald-700 p-4 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800">
+                    <i class="fas fa-chart-line"></i> View sales & income
+                </a>
+            </section>
+
             <div class="grid gap-6 lg:grid-cols-[1.25fr_0.75fr]">
                 <section class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-100 sm:p-6">
-                    <div class="flex items-center justify-between"><div><h2 class="text-lg font-bold text-gray-900">Active deliveries queue</h2><p class="mt-1 text-sm text-gray-500">Your next delivery assignments will appear here.</p></div><span class="rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold text-gray-600">{{ $activeDeliveries->count() }} active</span></div>
+                    <div class="flex items-center justify-between"><div><h2 class="text-lg font-bold text-gray-900">Existing deliveries</h2><p class="mt-1 text-sm text-gray-500">Accepted deliveries appear here. Sellers continue to manage order status updates.</p></div><span class="rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold text-gray-600">{{ $activeDeliveries->count() }} active</span></div>
                     @forelse($activeDeliveries as $delivery)
                         <div class="mt-5 rounded-xl border border-emerald-100 bg-emerald-50 p-4">
                             <div class="flex items-center justify-between">
@@ -70,6 +87,13 @@
                                 <span class="text-xs font-bold uppercase text-emerald-700">{{ str_replace('_', ' ', $delivery->status) }}</span>
                             </div>
                             <p class="mt-2 text-sm text-gray-600">{{ $delivery->order->full_name ?? 'Customer' }}<span class="mx-1">to</span>{{ $delivery->order->city ?? 'Delivery address pending' }}</p>
+                            @if($delivery->driver_commission_basis_amount !== null)
+                                <p class="mt-2 rounded-lg bg-orange-50 px-3 py-2 text-xs font-semibold text-orange-800">Commission: ₱{{ number_format((float) $delivery->driver_commission_amount, 2) }} · ₱{{ number_format((float) $delivery->driver_commission_basis_amount, 2) }} item subtotal × {{ number_format((float) $delivery->driver_commission_rate_percent, 2) }}%</p>
+                            @elseif($delivery->driver_commission_distance_km !== null)
+                                <p class="mt-2 rounded-lg bg-orange-50 px-3 py-2 text-xs font-semibold text-orange-800">Historical distance commission: ₱{{ number_format((float) $delivery->driver_commission_amount, 2) }} · {{ number_format((float) $delivery->driver_commission_distance_km, 3) }} road km × ₱{{ number_format((float) $delivery->driver_commission_rate_per_km, 2) }}/km</p>
+                            @else
+                                <p class="mt-2 rounded-lg bg-orange-50 px-3 py-2 text-xs text-orange-800">Commission is {{ number_format($currentRiderCommissionRate, 2) }}% of the item subtotal. Shipping is excluded.</p>
+                            @endif
                             <div
                                 class="mt-3 h-64 w-full overflow-hidden rounded-lg border border-emerald-200"
                                 data-rider-destination-map
@@ -81,43 +105,97 @@
                             ></div>
                             <p data-route-info class="mt-2 text-xs text-gray-600" aria-live="polite">
                                 @if($delivery->order->latitude !== null && $delivery->order->longitude !== null && $delivery->order->driver_latitude !== null && $delivery->order->driver_longitude !== null)
-                                    Showing your last shared position while waiting for live GPS.
+                                    Showing your last shared position. Share an update to refresh it.
                                 @elseif($delivery->order->latitude !== null && $delivery->order->longitude !== null)
-                                    Waiting for your GPS location to calculate the route.
+                                    Waiting for your GPS location to display the driving route.
                                 @else
                                     Map will center on your location when GPS becomes available. The destination could not be mapped.
                                 @endif
                             </p>
-                            @if($delivery->order->latitude !== null && $delivery->order->longitude !== null)
-                                <a class="mt-2 inline-block text-sm font-semibold text-emerald-800 underline" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination={{ $delivery->order->latitude }},{{ $delivery->order->longitude }}">Open destination in Maps</a>
-                            @endif
-                            <p data-location-status class="mt-2 text-xs text-emerald-700">Waiting for GPS permission to share live location.</p>
-                            <form method="POST" action="{{ route('driver.shipments.update', $delivery) }}" data-location-form data-shipment-id="{{ $delivery->id }}" class="mt-4 grid gap-2 sm:grid-cols-2">
-                                @csrf @method('PATCH')
-                                <select name="status" class="min-h-[42px] rounded-lg border border-gray-200 px-3 text-sm">
-                                    <option value="in_transit" {{ $delivery->status === 'in_transit' ? 'selected' : '' }}>In transit</option>
-                                    <option value="out_for_delivery" {{ $delivery->status === 'out_for_delivery' ? 'selected' : '' }}>Out for delivery</option>
-                                    <option value="delivered">Delivered</option>
-                                </select>
-                                <input name="location" placeholder="Current area (optional)" class="min-h-[42px] rounded-lg border border-gray-200 px-3 text-sm">
-                                <input type="hidden" name="latitude">
-                                <input type="hidden" name="longitude">
-                                <button type="button" data-location class="min-h-[42px] rounded-lg border border-emerald-200 bg-white px-3 text-sm font-semibold text-emerald-700"><i class="fas fa-location-crosshairs mr-1"></i>Use my location</button>
-                                <button type="submit" data-status-submit class="min-h-[42px] rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white hover:bg-emerald-800"><i class="fas fa-share mr-1"></i>Share update</button>
-                            </form>
+                            <p data-location-status class="mt-2 text-xs text-emerald-700">Share your GPS location for live tracking. Rider commission is based on the item subtotal, not the route distance.</p>
+                            <div data-location-form data-shipment-id="{{ $delivery->id }}" data-location-url="{{ route('driver.shipments.location', $delivery) }}" class="mt-4">
+                                <input type="hidden" name="_token" value="{{ csrf_token() }}">
+                                @if($delivery->driver_commission_amount === null)
+                                    <button type="button" data-location class="min-h-[42px] w-full rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white hover:bg-emerald-800 sm:w-auto"><i class="fas fa-location-crosshairs mr-1"></i>Share current location</button>
+                                @else
+                                    <p class="text-sm font-semibold text-emerald-800">Commission amount and rate are locked for this delivery.</p>
+                                @endif
+                            </div>
+                            <p data-commission-summary class="mt-2 text-sm font-semibold text-orange-800" aria-live="polite">
+                                @if($delivery->driver_commission_basis_amount !== null)
+                                    Commission: &#8369;{{ number_format((float) $delivery->driver_commission_amount, 2) }} · &#8369;{{ number_format((float) $delivery->driver_commission_basis_amount, 2) }} item subtotal × {{ number_format((float) $delivery->driver_commission_rate_percent, 2) }}%
+                                @elseif($delivery->driver_commission_distance_km !== null)
+                                    Historical distance commission: &#8369;{{ number_format((float) $delivery->driver_commission_amount, 2) }} · {{ number_format((float) $delivery->driver_commission_distance_km, 3) }} road km × &#8369;{{ number_format((float) $delivery->driver_commission_rate_per_km, 2) }}/km
+                                @else
+                                    Commission will be {{ number_format($currentRiderCommissionRate, 2) }}% of the item subtotal, excluding shipping.
+                                @endif
+                            </p>
                         </div>
                     @empty
                         <div class="mt-5 rounded-xl border border-dashed border-gray-200 bg-gray-50 px-5 py-10 text-center">
                             <i class="fas fa-route text-3xl text-emerald-600"></i>
                             <p class="mt-3 font-semibold text-gray-800">No active deliveries yet</p>
-                            <p class="mt-1 text-sm text-gray-500">Stay online to receive your first assignment.</p>
+                            <p class="mt-1 text-sm text-gray-500">Accept a ready pickup below. Sellers continue to manage delivery status updates.</p>
                         </div>
                     @endforelse
                 </section>
-                <section class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-100 sm:p-6"><h2 class="text-lg font-bold text-gray-900">Trip payout summary</h2><div class="mt-5 space-y-4"><div class="flex items-center justify-between border-b border-gray-100 pb-4"><span class="text-sm text-gray-500">Completed trips</span><span class="font-bold text-gray-900">0</span></div><div class="flex items-center justify-between border-b border-gray-100 pb-4"><span class="text-sm text-gray-500">Pending payout</span><span class="font-bold text-gray-900">₱0.00</span></div><div class="flex items-center justify-between"><span class="text-sm text-gray-500">Total volume</span><span class="font-bold text-gray-900">0 kg</span></div></div></section>
+                <section class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-100 sm:p-6"><h2 class="text-lg font-bold text-gray-900">Trip payout summary</h2><div class="mt-5 space-y-4"><div class="flex items-center justify-between border-b border-gray-100 pb-4"><span class="text-sm text-gray-500">Commissioned trips</span><span class="font-bold text-gray-900">{{ number_format($driverPayoutMetrics['completed']) }}</span></div><div class="flex items-center justify-between border-b border-gray-100 pb-4"><span class="text-sm text-gray-500">Pending payout</span><span class="font-bold text-orange-700">₱{{ number_format((float) $driverPayoutMetrics['pending'], 2) }}</span></div><div class="flex items-center justify-between"><span class="text-sm text-gray-500">Total earned</span><span class="font-bold text-gray-900">₱{{ number_format((float) $driverPayoutMetrics['earned'], 2) }}</span></div><p class="text-xs leading-5 text-gray-500">Pending commissions are paid manually after the administrator records the transfer.</p></div></section>
             </div>
 
-            <section class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-100 sm:p-6"><div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"><div><h2 class="text-lg font-bold text-gray-900">Available for pickup</h2><p class="mt-1 text-sm text-gray-500">Claim a prepared shipment to become its assigned rider.</p></div><span class="rounded-full bg-orange-50 px-3 py-1 text-xs font-semibold text-orange-700">{{ $availableDeliveries->count() }} ready</span></div><div class="mt-4 grid gap-3 sm:grid-cols-2">@forelse($availableDeliveries as $delivery)<div class="rounded-xl border border-gray-100 bg-gray-50 p-4"><div class="flex items-center justify-between"><p class="font-semibold">Order #{{ $delivery->order->order_number ?? $delivery->order_id }}</p><span class="text-xs font-semibold uppercase text-orange-700">Ready</span></div><p class="mt-2 text-sm text-gray-500">{{ $delivery->order->full_name ?? 'Customer' }}<span class="mx-1">from</span>{{ $delivery->order->city ?? 'Pickup location pending' }}</p><form method="POST" action="{{ route('driver.shipments.claim', $delivery) }}" class="mt-3">@csrf<button class="min-h-[42px] w-full rounded-lg bg-orange-600 px-4 text-sm font-semibold text-white hover:bg-orange-700"><i class="fas fa-hand-pointer mr-1"></i>Accept and pick up</button></form></div>@empty<div class="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-5 py-8 text-center text-sm text-gray-500 sm:col-span-2">No shipments are waiting for pickup.</div>@endforelse</div></section>
+            <section class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-100 sm:p-6">
+                <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                        <h2 class="text-lg font-bold text-gray-900">Available for pickup</h2>
+                        <p class="mt-1 text-sm text-gray-500">Unassigned In-House Rider deliveries appear here after the seller starts shipping.</p>
+                    </div>
+                    <span class="rounded-full bg-orange-50 px-3 py-1 text-xs font-semibold text-orange-700">{{ $availableDeliveries->count() }} ready</span>
+                </div>
+                <div class="mt-4 grid gap-3 sm:grid-cols-2">
+                    @forelse($availableDeliveries as $delivery)
+                        <article class="rounded-xl border border-gray-100 bg-gray-50 p-4">
+                            <div class="flex items-center justify-between gap-2">
+                                <p class="font-semibold text-gray-900">Order #{{ $delivery->order->order_number ?? $delivery->order_id }}</p>
+                                <span class="shrink-0 text-xs font-semibold uppercase text-orange-700">{{ str_replace('_', ' ', $delivery->status) }}</span>
+                            </div>
+                            <div class="mt-3 flex flex-wrap gap-2 text-xs">
+                                <span class="rounded-full bg-white px-2.5 py-1 text-gray-600 ring-1 ring-gray-200">
+                                    <i class="fas fa-location-dot mr-1 text-emerald-700"></i>
+                                    {{ collect([$delivery->order->city, $delivery->order->province])->filter()->join(', ') ?: 'Delivery area pending' }}
+                                </span>
+                                <span class="rounded-full bg-white px-2.5 py-1 text-gray-600 ring-1 ring-gray-200">
+                                    {{ $delivery->order->items->count() }} {{ \Illuminate\Support\Str::plural('item', $delivery->order->items->count()) }}
+                                </span>
+                            </div>
+                            <div class="mt-3 rounded-lg border border-gray-100 bg-white p-3">
+                                <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Order contents</p>
+                                <ul class="space-y-2">
+                                    @forelse($delivery->order->items as $item)
+                                        <li class="flex items-start justify-between gap-3 text-sm">
+                                            <span class="min-w-0 break-words text-gray-700">{{ $item->product->name ?? 'Product' }}</span>
+                                            <span class="shrink-0 font-medium text-gray-600">{{ rtrim(rtrim(number_format((float) $item->quantity, 2, '.', ''), '0'), '.') }} {{ $item->product->unit ?? 'unit' }}</span>
+                                        </li>
+                                    @empty
+                                        <li class="text-sm text-gray-500">Order item details are unavailable.</li>
+                                    @endforelse
+                                </ul>
+                                <div class="mt-3 flex items-center justify-between border-t border-gray-100 pt-2 text-sm">
+                                    <span class="text-gray-500">Items subtotal</span>
+                                    <span class="font-semibold text-gray-900">&#8369;{{ number_format((float) $delivery->order->subtotal, 2) }}</span>
+                                </div>
+                            </div>
+                            <p class="mt-3 text-xs text-gray-500">Customer name, exact address, and contact details are shown after you accept.</p>
+                            <form method="POST" action="{{ route('driver.shipments.claim', $delivery) }}" class="mt-3">
+                                @csrf
+                                <button class="min-h-[42px] w-full rounded-lg bg-orange-600 px-4 text-sm font-semibold text-white hover:bg-orange-700">
+                                    <i class="fas fa-hand-pointer mr-1"></i>Accept order
+                                </button>
+                            </form>
+                        </article>
+                    @empty
+                        <div class="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-5 py-8 text-center text-sm text-gray-500 sm:col-span-2">No unassigned deliveries are available right now.</div>
+                    @endforelse
+                </div>
+            </section>
 
             <section class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-100 sm:p-6">
                 <div class="flex items-center justify-between">
@@ -148,7 +226,7 @@
                 </div>
             </section>
 
-            <nav class="driver-navigation sticky bottom-0 z-30 flex gap-1.5 overflow-x-auto rounded-xl bg-white/95 p-1.5 shadow-[0_-6px_20px_rgba(15,23,42,0.08)] ring-1 ring-gray-100 backdrop-blur lg:static lg:grid lg:grid-cols-6 lg:overflow-visible lg:bg-white lg:shadow-sm"><a href="{{ route('driver.dashboard') }}" class="min-w-[76px] shrink-0 rounded-lg bg-emerald-50 px-2 py-2 text-center text-[10px] font-semibold text-emerald-700 lg:min-w-0"><i class="fas fa-truck mb-0.5 block text-sm"></i>Deliveries</a><a href="{{ route('driver.analytics') }}" class="min-w-[76px] shrink-0 rounded-lg px-2 py-2 text-center text-[10px] font-semibold text-gray-500 hover:bg-gray-50 lg:min-w-0"><i class="fas fa-chart-column mb-0.5 block text-sm"></i>Analytics</a><a href="{{ route('driver.schedule') }}" class="min-w-[76px] shrink-0 rounded-lg px-2 py-2 text-center text-[10px] font-semibold text-gray-500 hover:bg-gray-50 lg:min-w-0"><i class="fas fa-calendar mb-0.5 block text-sm"></i>Schedule</a><a href="{{ route('driver.history') }}" class="min-w-[76px] shrink-0 rounded-lg px-2 py-2 text-center text-[10px] font-semibold text-gray-500 hover:bg-gray-50 lg:min-w-0"><i class="fas fa-clock-rotate-left mb-0.5 block text-sm"></i>History</a><a href="{{ route('driver.messages') }}" class="relative min-w-[76px] shrink-0 rounded-lg px-2 py-2 text-center text-[10px] font-semibold text-gray-500 hover:bg-gray-50 lg:min-w-0"><i class="fas fa-message mb-0.5 block text-sm"></i>Messages @if(auth()->user()->notifications()->where('is_read', false)->exists())<span class="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-orange-500" aria-label="Unread messages"></span>@endif</a><form method="POST" action="{{ route('logout') }}" class="contents"><button type="submit" class="min-h-[44px] min-w-[76px] shrink-0 rounded-lg px-2 py-2 text-center text-[10px] font-semibold text-gray-500 transition hover:bg-red-50 hover:text-red-600 lg:min-w-0"><i class="fas fa-sign-out-alt mb-0.5 block text-sm"></i>Logout</button></form></nav>
+            <nav class="driver-navigation sticky bottom-0 z-30 flex gap-1.5 overflow-x-auto rounded-xl bg-white/95 p-1.5 shadow-[0_-6px_20px_rgba(15,23,42,0.08)] ring-1 ring-gray-100 backdrop-blur lg:static lg:grid lg:grid-cols-7 lg:overflow-visible lg:bg-white lg:shadow-sm"><a href="{{ route('driver.dashboard') }}" class="min-w-[76px] shrink-0 rounded-lg bg-emerald-50 px-2 py-2 text-center text-[10px] font-semibold text-emerald-700 lg:min-w-0"><i class="fas fa-truck mb-0.5 block text-sm"></i>Deliveries</a><a href="{{ route('driver.analytics') }}" class="min-w-[76px] shrink-0 rounded-lg px-2 py-2 text-center text-[10px] font-semibold text-gray-500 hover:bg-gray-50 lg:min-w-0"><i class="fas fa-chart-column mb-0.5 block text-sm"></i>Analytics</a><a href="{{ route('driver.schedule') }}" class="min-w-[76px] shrink-0 rounded-lg px-2 py-2 text-center text-[10px] font-semibold text-gray-500 hover:bg-gray-50 lg:min-w-0"><i class="fas fa-calendar mb-0.5 block text-sm"></i>Schedule</a><a href="{{ route('driver.history') }}" class="min-w-[76px] shrink-0 rounded-lg px-2 py-2 text-center text-[10px] font-semibold text-gray-500 hover:bg-gray-50 lg:min-w-0"><i class="fas fa-clock-rotate-left mb-0.5 block text-sm"></i>History</a><a href="{{ route('driver.income') }}" class="min-w-[76px] shrink-0 rounded-lg px-2 py-2 text-center text-[10px] font-semibold text-gray-500 hover:bg-gray-50 lg:min-w-0"><i class="fas fa-peso-sign mb-0.5 block text-sm"></i>Income</a><a href="{{ route('driver.messages') }}" class="relative min-w-[76px] shrink-0 rounded-lg px-2 py-2 text-center text-[10px] font-semibold text-gray-500 hover:bg-gray-50 lg:min-w-0"><i class="fas fa-message mb-0.5 block text-sm"></i>Messages @if(auth()->user()->notifications()->where('is_read', false)->exists())<span class="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-orange-500" aria-label="Unread messages"></span>@endif</a><form method="POST" action="{{ route('logout') }}" class="contents" onsubmit="return confirm('Are you sure you want to log out?');"><button type="submit" class="min-h-[44px] min-w-[76px] shrink-0 rounded-lg px-2 py-2 text-center text-[10px] font-semibold text-gray-500 transition hover:bg-red-50 hover:text-red-600 lg:min-w-0"><i class="fas fa-sign-out-alt mb-0.5 block text-sm"></i>Logout</button></form></nav>
         </section>
         <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
         <script>
@@ -225,11 +303,8 @@
                         map: map,
                         destination: destination,
                         riderMarker: null,
-                        route: null,
                         trackingLine: null,
-                        lastRouteRequestAt: 0,
                         routeRequestId: 0,
-                        hasFitLocations: false,
                     });
                     if (riderLocation) updateRiderPosition(form.dataset.shipmentId, riderLocation);
                     window.setTimeout(function () { map.invalidateSize(); }, 100);
@@ -240,41 +315,28 @@
                 const destinationMap = riderDestinationMaps.get(shipmentId);
                 if (!destinationMap || !destinationMap.destination) return;
 
-                if (destinationMap.trackingLine) {
-                    destinationMap.trackingLine.setLatLngs([riderLocation, destinationMap.destination]);
-                } else {
-                    destinationMap.trackingLine = L.polyline([riderLocation, destinationMap.destination], {
-                        color: '#f97316',
-                        weight: 5,
-                        opacity: 0.95,
-                        dashArray: '8 7',
-                    }).addTo(destinationMap.map);
-                }
-
-                const visibleBounds = L.latLngBounds([riderLocation, destinationMap.destination]);
-                if (destinationMap.route) visibleBounds.extend(destinationMap.route.getBounds());
-                destinationMap.map.fitBounds(
-                    visibleBounds.pad(0.15),
-                    { maxZoom: 15, animate: false }
-                );
-
-                const canRequestRoute = Date.now() - destinationMap.lastRouteRequestAt >= 30000;
-
+                const requestId = ++destinationMap.routeRequestId;
                 const routeInfo = document.querySelector('[data-location-form][data-shipment-id="' + shipmentId + '"]')
                     ?.closest('.rounded-xl')?.querySelector('[data-route-info]');
-                if (routeInfo) {
-                    routeInfo.textContent = destinationMap.route
-                        ? 'Live tracking line updated · refreshing road route…'
-                        : 'Live tracking line to destination · calculating road route…';
+
+                if (destinationMap.trackingLine) {
+                    destinationMap.map.removeLayer(destinationMap.trackingLine);
+                    destinationMap.trackingLine = null;
                 }
 
-                if (!canRequestRoute) return;
+                if (!mapboxPublicToken) {
+                    if (routeInfo) routeInfo.textContent = 'Driving directions are not configured. A straight-line substitute is not shown.';
+                    return;
+                }
 
-                destinationMap.lastRouteRequestAt = Date.now();
-                const requestId = ++destinationMap.routeRequestId;
-                const origin = riderLocation[1] + ',' + riderLocation[0];
-                const destination = destinationMap.destination[1] + ',' + destinationMap.destination[0];
-                const url = 'https://router.project-osrm.org/route/v1/driving/' + origin + ';' + destination + '?overview=full&geometries=geojson';
+                const coordinates = [riderLocation, destinationMap.destination]
+                    .map(function (point) { return point[1] + ',' + point[0]; })
+                    .join(';');
+                const url = 'https://api.mapbox.com/directions/v5/mapbox/driving/' + coordinates
+                    + '?overview=full&geometries=geojson&steps=false&alternatives=false&access_token='
+                    + encodeURIComponent(mapboxPublicToken);
+
+                if (routeInfo) routeInfo.textContent = 'Loading driving route to destination...';
 
                 fetch(url).then(function (response) {
                     if (!response.ok) throw new Error('Route request failed (' + response.status + ').');
@@ -285,27 +347,27 @@
                         throw new Error('A driving route is not available for this location.');
                     }
 
-                    if (destinationMap.route) destinationMap.map.removeLayer(destinationMap.route);
-                    destinationMap.route = L.geoJSON(data.routes[0].geometry, {
-                        style: { color: '#2563eb', weight: 5, opacity: 0.85 },
-                    }).addTo(destinationMap.map);
                     const route = data.routes[0];
-                    const routeBounds = destinationMap.route.getBounds();
+                    destinationMap.trackingLine = L.geoJSON(route.geometry, {
+                        style: { color: '#f97316', weight: 5, opacity: 0.9 },
+                    }).addTo(destinationMap.map);
+
+                    const routeBounds = destinationMap.trackingLine.getBounds();
                     if (routeBounds.isValid()) {
-                        routeBounds.extend(destinationMap.riderMarker.getLatLng());
+                        routeBounds.extend(riderLocation);
                         routeBounds.extend(destinationMap.destination);
                         destinationMap.map.fitBounds(routeBounds.pad(0.15), { maxZoom: 15, animate: false });
                     }
-                    const etaMinutes = Math.round(route.duration / 60);
-                    const distanceKm = (route.distance / 1000).toFixed(1);
-                    if (routeInfo) routeInfo.textContent = 'Route to destination: ' + distanceKm + ' km · about ' + etaMinutes + ' min by road.';
-                    destinationMap.hasFitLocations = true;
+
+                    if (routeInfo) {
+                        const distanceKm = (route.distance / 1000).toFixed(1);
+                        const etaMinutes = Math.round(route.duration / 60);
+                        routeInfo.textContent = 'Driving route to destination: ' + distanceKm + ' km · about ' + etaMinutes + ' min.';
+                    }
                 }).catch(function (error) {
                     if (requestId !== destinationMap.routeRequestId) return;
-                    const routeInfo = document.querySelector('[data-location-form][data-shipment-id="' + shipmentId + '"]')
-                        ?.closest('.rounded-xl')?.querySelector('[data-route-info]');
-                    if (routeInfo) routeInfo.textContent = 'Showing the live tracking line; the road route could not be loaded.';
-                    console.warn('Unable to load rider route:', error);
+                    if (routeInfo) routeInfo.textContent = 'The driving route could not be loaded. No straight-line route is shown.';
+                    console.warn('Unable to load rider driving route:', error);
                 });
             }
 
@@ -339,111 +401,59 @@
             initRiderDestinationMaps();
             document.querySelectorAll('[data-location]').forEach(function (button) {
                 button.addEventListener('click', function () {
-                    const form = button.closest('form');
+                    const form = button.closest('[data-location-form]');
                     const status = form.closest('.rounded-xl')?.querySelector('[data-location-status]');
+                    const commissionSummary = form.closest('.rounded-xl')?.querySelector('[data-commission-summary]');
                     if (!navigator.geolocation) {
                         if (status) status.textContent = 'This browser does not support GPS location sharing.';
                         return;
                     }
+                    button.disabled = true;
+                    button.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>Calculating route...';
                     navigator.geolocation.getCurrentPosition(function (position) {
                         const location = [position.coords.latitude, position.coords.longitude];
-                        form.querySelector('[name="latitude"]').value = location[0];
-                        form.querySelector('[name="longitude"]').value = location[1];
                         updateRiderPosition(form.dataset.shipmentId, location);
-                        button.innerHTML = '<i class="fas fa-check mr-1"></i>Location ready';
+                        const token = form.querySelector('[name="_token"]').value;
+                        fetch(form.dataset.locationUrl, {
+                            method: 'POST',
+                            headers: {
+                                'Accept': 'application/json',
+                                'Content-Type': 'application/json',
+                                'X-CSRF-TOKEN': token,
+                            },
+                            body: JSON.stringify({ latitude: location[0], longitude: location[1] }),
+                        }).then(function (response) {
+                            return response.json().then(function (data) {
+                                if (!response.ok) throw new Error(data.message || data.errors?.location?.[0] || 'Unable to save your location.');
+                                return data;
+                            });
+                        }).then(function (data) {
+                            if (data.commission_error) {
+                                if (status) status.textContent = data.commission_error + ' Try again when GPS or route service is available.';
+                                button.disabled = false;
+                                button.innerHTML = '<i class="fas fa-location-crosshairs mr-1"></i>Retry location sharing';
+                                return;
+                            }
+                            if (data.commission_amount !== null && commissionSummary) {
+                                commissionSummary.textContent = 'Estimated commission: ₱' + Number(data.commission_amount).toFixed(2)
+                                    + ' · ₱' + Number(data.commission_basis_amount).toFixed(2) + ' item subtotal × '
+                                    + Number(data.commission_rate_percent).toFixed(2) + '%';
+                            }
+                            if (status) status.textContent = 'GPS location saved. The seller’s delivery status was not changed.';
+                            button.remove();
+                        }).catch(function (error) {
+                            if (status) status.textContent = error.message || 'Could not save your location. Please try again.';
+                            button.disabled = false;
+                            button.innerHTML = '<i class="fas fa-location-crosshairs mr-1"></i>Retry location sharing';
+                        });
                     }, function (error) {
+                        button.disabled = false;
+                        button.innerHTML = '<i class="fas fa-location-crosshairs mr-1"></i>Share current location';
                         if (status) status.textContent = error.code === error.PERMISSION_DENIED
                             ? 'Location permission was denied. Allow location access in your browser settings.'
                             : 'Could not get your location. Check GPS signal and try again.';
                     }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
                 });
-            });
-            document.querySelectorAll('[data-location-form]').forEach(function (form) {
-                const status = form.closest('.rounded-xl')?.querySelector('[data-location-status]');
-                const shipmentId = form.dataset.shipmentId;
-                let lastSent = 0;
-                let latestPosition = null;
-
-                form.addEventListener('submit', function (event) {
-                    const submitButton = form.querySelector('[data-status-submit]');
-                    const latitude = form.querySelector('[name="latitude"]');
-                    const longitude = form.querySelector('[name="longitude"]');
-
-                    if (latestPosition) {
-                        latitude.value = latestPosition.coords.latitude;
-                        longitude.value = latestPosition.coords.longitude;
-                    }
-
-                    if (latitude.value && longitude.value) {
-                        if (submitButton) {
-                            submitButton.disabled = true;
-                            submitButton.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>Sharing...';
-                        }
-                        return;
-                    }
-
-                    event.preventDefault();
-                    if (submitButton) {
-                        submitButton.disabled = true;
-                        submitButton.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>Getting location...';
-                    }
-                    if (!navigator.geolocation) {
-                        if (status) status.textContent = 'This browser does not support GPS location sharing.';
-                        if (submitButton) submitButton.disabled = false;
-                        return;
-                    }
-                    navigator.geolocation.getCurrentPosition(function (position) {
-                        latitude.value = position.coords.latitude;
-                        longitude.value = position.coords.longitude;
-                        form.submit();
-                    }, function (error) {
-                        if (submitButton) {
-                            submitButton.disabled = false;
-                            submitButton.innerHTML = '<i class="fas fa-share mr-1"></i>Share update';
-                        }
-                        if (status) status.textContent = error.code === error.PERMISSION_DENIED
-                            ? 'Location permission was denied. Allow location access before sharing delivery updates.'
-                            : 'Could not get your location. Check GPS signal and try again.';
-                    }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 });
-                });
-
-                if (!navigator.geolocation || !shipmentId) {
-                    if (status) status.textContent = 'Location sharing is unavailable on this device';
-                    return;
-                }
-
-                navigator.geolocation.watchPosition(function (position) {
-                    latestPosition = position;
-                    const latitude = position.coords.latitude;
-                    const longitude = position.coords.longitude;
-                    form.querySelector('[name="latitude"]').value = latitude;
-                    form.querySelector('[name="longitude"]').value = longitude;
-                    updateRiderPosition(shipmentId, [latitude, longitude]);
-                    const now = Date.now();
-                    if (now - lastSent < 15000) return;
-                    lastSent = now;
-                    fetch('{{ route('driver.shipments.location', ['shipment' => '__SHIPMENT__']) }}'.replace('__SHIPMENT__', shipmentId), {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Accept': 'application/json',
-                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
-                        },
-                        body: JSON.stringify({
-                            latitude: position.coords.latitude,
-                            longitude: position.coords.longitude,
-                        }),
-                    }).then(function (response) {
-                        if (!response.ok) throw new Error('Location update rejected (' + response.status + ').');
-                        if (status) status.textContent = 'Sharing live location';
-                    }).catch(function () {
-                        if (status) status.textContent = 'Live location update failed. Retrying when GPS updates again.';
-                    });
-                }, function (error) {
-                    if (status) status.textContent = error.code === error.PERMISSION_DENIED
-                        ? 'Allow location access in your browser settings to share your live pin.'
-                        : 'GPS signal is unavailable. Live location sharing will retry.';
-                }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
             });
         </script>
         @else
@@ -476,15 +486,23 @@
                 </div>
                 <form id="driver-application-form" method="POST" action="{{ route('driver.application.submit') }}" enctype="multipart/form-data" class="space-y-5">
                     @csrf
+                    @php $applicationPending = $application && $application->status === 'pending'; @endphp
                     <div>
                         <label for="license_serial_number" class="block text-sm font-semibold text-gray-700">License serial number</label>
                         <input id="license_serial_number" name="license_serial_number" required value="{{ old('license_serial_number', $application->license_serial_number ?? '') }}" class="mt-2 min-h-[46px] w-full rounded-xl border border-gray-200 px-4 text-base outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100">
+                    </div>
+                    <div>
+                        <label for="vehicle_type" class="block text-sm font-semibold text-gray-700">Delivery vehicle</label>
+                        <select id="vehicle_type" name="vehicle_type" required {{ $applicationPending ? 'disabled' : '' }} class="mt-2 min-h-[46px] w-full rounded-xl border border-gray-200 px-4 text-base outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100">
+                            <option value="">Select vehicle type</option>
+                            <option value="two_wheeled" @selected(old('vehicle_type', $application->vehicle_type ?? '') === 'two_wheeled')>Two-wheeled</option>
+                            <option value="four_wheeled" @selected(old('vehicle_type', $application->vehicle_type ?? '') === 'four_wheeled')>Four-wheeled</option>
+                        </select>
                     </div>
                     <div class="grid gap-5 sm:grid-cols-3">
                         @foreach([['license_photo', 'Driver license'], ['or_photo', 'OR photo'], ['cr_photo', 'CR photo']] as [$field, $label])
                             <div>
                                 @php $existingDocument = $application && $application->{$field . '_path'} ? Storage::disk('public')->url($application->{$field . '_path'}) : ''; @endphp
-                                @php $applicationPending = $application && $application->status === 'pending'; @endphp
                                 <label for="{{ $field }}" class="block text-sm font-semibold text-gray-700">{{ $label }}</label>
                                 <label for="{{ $field }}" class="relative mt-2 flex min-h-[150px] flex-col items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 px-3 text-center transition {{ $applicationPending ? 'cursor-not-allowed opacity-90' : 'cursor-pointer hover:border-emerald-400 hover:bg-emerald-50' }}">
                                     <img data-preview="{{ $field }}" src="{{ $existingDocument }}" alt="{{ $label }} preview" class="absolute inset-0 {{ $existingDocument ? '' : 'hidden' }} h-full w-full object-cover">
@@ -501,7 +519,7 @@
                     @else
                         <button type="submit" form="driver-application-form" class="min-h-[44px] rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-800 focus:outline-none focus:ring-4 focus:ring-emerald-100">{{ $application && $application->status === 'rejected' ? 'Resubmit for admin review' : 'Submit for admin review' }} <i class="fas fa-arrow-right ml-1"></i></button>
                     @endif
-                    <form method="POST" action="{{ route('logout') }}" class="ml-auto">
+                    <form method="POST" action="{{ route('logout') }}" class="ml-auto" onsubmit="return confirm('Are you sure you want to log out?');">
                         @csrf
                         <button type="submit" class="flex min-h-[44px] items-center justify-center rounded-lg px-2 py-1.5 text-xs font-semibold text-gray-700 transition hover:bg-red-50 hover:text-red-600"><i class="fas fa-sign-out-alt mr-1"></i>Logout</button>
                     </form>

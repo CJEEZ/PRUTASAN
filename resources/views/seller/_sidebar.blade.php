@@ -1,8 +1,23 @@
 <nav class="space-y-3">
     <a href="{{ route('seller.dashboard') }}" class="{{ request()->routeIs('seller.dashboard') ? 'block px-4 py-3 text-base text-orange-600 font-semibold rounded-lg' : 'block px-4 py-3 text-base text-gray-700 hover:bg-gray-50 rounded-lg' }}">Home</a>
-    <a href="{{ route('seller.messages') }}" class="{{ request()->routeIs('seller.messages') ? 'block px-4 py-3 text-base text-orange-600 font-semibold rounded-lg' : 'block px-4 py-3 text-base text-gray-700 hover:bg-gray-50 rounded-lg' }}">Messages</a>
-    <a href="{{ route('seller.shipments') }}" class="{{ request()->routeIs('seller.shipments') ? 'block px-4 py-3 text-base text-orange-600 font-semibold rounded-lg' : 'block px-4 py-3 text-base text-gray-700 hover:bg-gray-50 rounded-lg' }}">Shipment</a>
-    <a href="{{ route('seller.orders') }}" class="{{ request()->routeIs('seller.orders') ? 'block px-4 py-3 text-base text-orange-600 font-semibold rounded-lg' : 'block px-4 py-3 text-base text-gray-700 hover:bg-gray-50 rounded-lg' }}">Order</a>
+    <a href="{{ route('seller.messages') }}" class="flex items-center justify-between gap-3 {{ request()->routeIs('seller.messages') ? 'px-4 py-3 text-base text-orange-600 font-semibold rounded-lg' : 'px-4 py-3 text-base text-gray-700 hover:bg-gray-50 rounded-lg' }}">
+        <span>Messages</span>
+        @if($sellerNavCounts['messages'] > 0)
+            <span class="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-500 px-1.5 text-[10px] font-bold leading-none text-white" aria-label="{{ $sellerNavCounts['messages'] }} unread messages">{{ $sellerNavCounts['messages'] > 99 ? '99+' : $sellerNavCounts['messages'] }}</span>
+        @endif
+    </a>
+    <a href="{{ route('seller.shipments') }}" class="flex items-center justify-between gap-3 {{ request()->routeIs('seller.shipments') ? 'px-4 py-3 text-base text-orange-600 font-semibold rounded-lg' : 'px-4 py-3 text-base text-gray-700 hover:bg-gray-50 rounded-lg' }}">
+        <span>Shipment</span>
+        @if($sellerNavCounts['shipments'] > 0)
+            <span class="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-500 px-1.5 text-[10px] font-bold leading-none text-white" aria-label="{{ $sellerNavCounts['shipments'] }} unread shipment updates">{{ $sellerNavCounts['shipments'] > 99 ? '99+' : $sellerNavCounts['shipments'] }}</span>
+        @endif
+    </a>
+    <a href="{{ route('seller.orders') }}" class="flex items-center justify-between gap-3 {{ request()->routeIs('seller.orders') ? 'px-4 py-3 text-base text-orange-600 font-semibold rounded-lg' : 'px-4 py-3 text-base text-gray-700 hover:bg-gray-50 rounded-lg' }}">
+        <span>Order</span>
+        @if($sellerNavCounts['orders'] > 0)
+            <span class="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-500 px-1.5 text-[10px] font-bold leading-none text-white" aria-label="{{ $sellerNavCounts['orders'] }} pending orders">{{ $sellerNavCounts['orders'] > 99 ? '99+' : $sellerNavCounts['orders'] }}</span>
+        @endif
+    </a>
     <a href="{{ route('seller.products') }}" class="{{ request()->routeIs('seller.products') ? 'block px-4 py-3 text-base text-orange-600 font-semibold rounded-lg' : 'block px-4 py-3 text-base text-gray-700 hover:bg-gray-50 rounded-lg' }}">Product</a>
 
     <div class="mt-4 border-t pt-4">

@@ -29,12 +29,12 @@
                 </div>
             @endif
             <h2 class="mb-3 text-lg font-semibold sm:mb-4 sm:text-xl">Bank Accounts</h2>
-            <p class="text-sm text-gray-600 sm:text-base">Link and manage your payout account.</p>
+            <p class="text-sm text-gray-600 sm:text-base">Link and manage your bank or GCash payout account.</p>
 
             <div class="mt-4 rounded-xl border border-gray-200 bg-gray-50 p-3 sm:mt-6 sm:p-4">
                 <div class="flex items-center justify-between gap-3">
                     <div class="min-w-0">
-                        <h3 class="text-xs font-semibold text-gray-700 sm:text-sm">Saved Bank & Cards</h3>
+                        <h3 class="text-xs font-semibold text-gray-700 sm:text-sm">Saved Payout Methods</h3>
                         <p class="text-xs text-gray-500">Manage your payout account</p>
                     </div>
                     <button type="button" onclick="showAddPaymentMethodModal()" class="inline-flex shrink-0 items-center justify-center rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700 sm:px-3 sm:py-2 sm:text-xs">
@@ -86,6 +86,9 @@
                                         <div class="text-xs text-gray-500">
                                             @if($method->type === 'card')
                                                 •••• {{ $method->card_last_four ?? '0000' }}
+                                                @if($method->card_type === 'gcash' && blank($method->payout_account_number))
+                                                    <span class="block text-amber-700">Re-add this GCash account to enable withdrawals.</span>
+                                                @endif
                                             @else
                                                 {{ $method->account_name ?? 'Account holder' }}
                                             @endif
@@ -97,11 +100,18 @@
                                     @if($method->is_default)
                                         <span class="rounded-full bg-green-100 px-2 py-1 text-[10px] font-semibold text-green-700">Default</span>
                                     @else
-                                        <button type="button" onclick="setAsDefault({{ $method->id }})" class="text-xs font-medium text-orange-600 hover:text-orange-700">Set Default</button>
+                                        <form method="POST" action="{{ route('payment-methods.setDefault', $method) }}" class="inline-flex">
+                                            @csrf
+                                            <button type="submit" class="text-xs font-medium text-orange-600 hover:text-orange-700">Set Default</button>
+                                        </form>
                                     @endif
-                                    <button type="button" onclick="deletePaymentMethod({{ $method->id }})" aria-label="Delete payment method" title="Delete payment method" class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-red-600 transition hover:bg-red-50 hover:text-red-700">
-                                        <i class="fas fa-trash-alt text-sm"></i>
-                                    </button>
+                                    <form method="POST" action="{{ route('payment-methods.destroy', $method) }}" class="inline-flex" onsubmit="return confirm('Delete this saved payment method? Only this entry will be removed.')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" aria-label="Delete payment method" title="Delete payment method" class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-red-600 transition hover:bg-red-50 hover:text-red-700">
+                                            <i class="fas fa-trash-alt text-sm"></i>
+                                        </button>
+                                    </form>
                                 </div>
                             </div>
                         @endforeach

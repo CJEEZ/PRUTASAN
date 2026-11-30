@@ -53,7 +53,7 @@
                         <td class="whitespace-nowrap px-1.5 py-2 text-xs font-semibold text-orange-600 sm:px-4 sm:py-3">₱{{ number_format($order->total ?? $order->total_amount ?? 0, 2) }}</td>
                         <td class="hidden px-2 py-2 sm:table-cell sm:px-4 sm:py-3 text-xs">{{ ucfirst($order->status) }}</td>
                         <td class="hidden px-2 py-2 text-xs lg:table-cell lg:px-4 lg:py-3">{{ ucfirst($order->payment_status ?? 'pending') }}</td>
-                        <td class="hidden px-2 py-2 text-xs lg:table-cell lg:px-4 lg:py-3">{{ $order->created_at->toDateString() }}</td>
+                        <td class="hidden px-2 py-2 text-xs lg:table-cell lg:px-4 lg:py-3">{{ $order->created_at->copy()->setTimezone('Asia/Manila')->toDateString() }}</td>
                         <td class="space-y-1 whitespace-nowrap px-1.5 py-2 sm:space-y-0 sm:space-x-2 sm:px-4 sm:py-3">
                             <a href="{{ route('admin.orders.show', $order->id) }}" class="text-xs text-blue-600 hover:text-blue-800 sm:text-sm">View</a>
 

@@ -64,7 +64,7 @@ class AuthenticatedSessionController extends Controller
         }
 
         if ($user->role === 'seller' && $user->seller_status !== 'approved') {
-            return redirect()->route('home');
+            return redirect()->route('seller.approval.show');
         }
 
         // Regular users go to the app home/dashboard
@@ -76,9 +76,15 @@ class AuthenticatedSessionController extends Controller
      */
     public function destroy(Request $request): RedirectResponse
     {
+        $cart = $request->session()->get('shopping_cart');
+
         Auth::guard('web')->logout();
 
         $request->session()->invalidate();
+
+        if (is_array($cart)) {
+            $request->session()->put('shopping_cart', $cart);
+        }
 
         $request->session()->regenerateToken();
 

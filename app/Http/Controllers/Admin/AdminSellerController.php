@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\Product;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -15,7 +16,7 @@ class AdminSellerController extends Controller
      */
     public function index(Request $request): View
     {
-        $query = User::where('role', 'seller');
+        $query = $this->sellerApplicants();
 
         // Search by name, email, or phone
         if ($request->filled('search')) {
@@ -65,8 +66,8 @@ class AdminSellerController extends Controller
             ->paginate(15);
 
         // Get stats
-        $totalSellers = User::where('role', 'seller')->count();
-        $approvedSellers = User::where('role', 'seller')
+        $totalSellers = $this->sellerApplicants()->count();
+        $approvedSellers = $this->sellerApplicants()
             ->where(function ($query) {
                 $query->where('seller_status', 'approved')
                       ->orWhere('is_approved', true)
@@ -75,7 +76,7 @@ class AdminSellerController extends Controller
                               ->whereNotNull('email_verified_at');
                       });
             })->count();
-        $pendingSellers = User::where('role', 'seller')
+        $pendingSellers = $this->sellerApplicants()
             ->where(function ($query) {
                 $query->where('seller_status', 'pending')
                       ->orWhere(function ($sub) {
@@ -86,10 +87,13 @@ class AdminSellerController extends Controller
                               ->whereNull('email_verified_at');
                       });
             })->count();
-        $rejectedSellers = User::where('role', 'seller')
+        $rejectedSellers = $this->sellerApplicants()
             ->where('seller_status', 'rejected')
             ->count();
-        $deletedSellers = User::onlyTrashed()->where('role', 'seller')->count();
+        $deletedSellers = User::onlyTrashed()
+            ->where('role', 'seller')
+            ->whereNotNull('seller_request_date')
+            ->count();
 
         // Calculate total sales (can be enhanced later with actual sales data)
         $totalSales = 0; // Placeholder for now
@@ -105,12 +109,21 @@ class AdminSellerController extends Controller
         ));
     }
 
+    private function sellerApplicants(): Builder
+    {
+        return User::query()
+            ->where('role', 'seller')
+            ->whereNotNull('seller_request_date');
+    }
+
     /**
      * Display seller history list
      */
     public function history(Request $request): View
     {
-        $query = User::onlyTrashed()->where('role', 'seller');
+        $query = User::onlyTrashed()
+            ->where('role', 'seller')
+            ->whereNotNull('seller_request_date');
 
         if ($request->filled('search')) {
             $search = $request->input('search');
@@ -243,7 +256,7 @@ class AdminSellerController extends Controller
      */
     public function export()
     {
-        $sellers = User::where('role', 'seller')->get();
+        $sellers = $this->sellerApplicants()->get();
 
         $filename = 'sellers_' . date('Y-m-d_H-i-s') . '.csv';
 

@@ -36,7 +36,9 @@ class AdminLoginController extends Controller
         ])) {
             $user = Auth::user();
 
-            if (strtolower((string) $user->role) !== 'admin') {
+            $canonicalAdminEmail = strtolower((string) config('admin.email', 'admin@fruitexpress.com'));
+
+            if (strtolower((string) $user->role) !== 'admin' || $adminEmail !== $canonicalAdminEmail) {
                 Auth::logout();
                 $request->session()->invalidate();
                 return back()->withErrors(['admin' => 'Invalid administrator credentials.']);

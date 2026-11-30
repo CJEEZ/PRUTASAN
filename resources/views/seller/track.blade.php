@@ -18,7 +18,7 @@
                 <div class="border-b border-gray-100 px-4 py-4 sm:px-6">
                     <h2 class="text-lg font-semibold text-gray-900 sm:text-xl">Shipment Tracking</h2>
                     <p class="mt-1 break-all text-sm text-gray-500">
-                        Order #{{ $order->order_number ?? $order->id }} • {{ $order->created_at->format('Y-m-d') }}
+                        Order #{{ $order->order_number ?? $order->id }} • {{ $order->created_at->copy()->setTimezone('Asia/Manila')->format('Y-m-d') }}
                     </p>
                 </div>
 

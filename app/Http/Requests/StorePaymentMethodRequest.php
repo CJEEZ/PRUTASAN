@@ -18,28 +18,32 @@ class StorePaymentMethodRequest extends FormRequest
         $type = $this->input('type');
 
         $rules = [
-            'type' => ['required', Rule::in('card', 'bank')],
+            'type' => ['required', Rule::in(['card', 'bank'])],
             'is_default' => 'boolean',
         ];
 
         if ($type === 'card') {
             $rules = array_merge($rules, [
-                'card_type' => ['required', Rule::in('gcash', 'maya', 'bdo')],
+                'card_type' => ['required', Rule::in(['gcash', 'maya', 'bdo'])],
                 'card_holder_name' => 'required|string|max:255',
                 'card_number' => 'required|string|min:10|max:20',
-                'expiry_month' => ['required', 'string', 'in:01,02,03,04,05,06,07,08,09,10,11,12'],
-                'expiry_year' => [
-                    'required',
-                    'integer',
-                    'digits:4',
-                    function ($attribute, $value, $fail) {
-                        $expiry = Carbon::create((int) $value, (int) $this->input('expiry_month'), 1)->endOfMonth();
-                        if ($expiry->isPast()) {
-                            $fail('Card has expired.');
-                        }
-                    },
-                ],
             ]);
+            if ($this->input('card_type') !== 'gcash') {
+                $rules = array_merge($rules, [
+                    'expiry_month' => ['required', 'string', 'in:01,02,03,04,05,06,07,08,09,10,11,12'],
+                    'expiry_year' => [
+                        'required',
+                        'integer',
+                        'digits:4',
+                        function ($attribute, $value, $fail) {
+                            $expiry = Carbon::create((int) $value, (int) $this->input('expiry_month'), 1)->endOfMonth();
+                            if ($expiry->isPast()) {
+                                $fail('Card has expired.');
+                            }
+                        },
+                    ],
+                ]);
+            }
         } elseif ($type === 'bank') {
             $rules = array_merge($rules, [
                 'bank_name' => 'required|string|max:255',

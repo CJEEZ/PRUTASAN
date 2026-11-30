@@ -44,7 +44,7 @@
                         </div>
                         <div>
                             <label class="text-xs font-semibold text-gray-500 uppercase">Member Since</label>
-                            <p class="text-gray-900">{{ $user->created_at->format('M d, Y') }}</p>
+                            <p class="text-gray-900">{{ $user->created_at->copy()->setTimezone('Asia/Manila')->format('M d, Y') }}</p>
                         </div>
                         <div>
                             <label class="text-xs font-semibold text-gray-500 uppercase">Address</label>
@@ -128,7 +128,7 @@
                             @foreach($orders as $order)
                                 <tr class="hover:bg-gray-50 transition">
                                     <td class="px-6 py-4 text-sm font-medium text-gray-900">#{{ $order->order_number }}</td>
-                                    <td class="px-6 py-4 text-sm text-gray-600">{{ $order->created_at->format('M d, Y') }}</td>
+                                    <td class="px-6 py-4 text-sm text-gray-600">{{ $order->created_at->copy()->setTimezone('Asia/Manila')->format('M d, Y') }}</td>
                                     <td class="px-6 py-4 text-sm text-gray-600">{{ $order->items->count() }} item(s)</td>
                                     <td class="px-6 py-4 text-sm font-semibold text-gray-900">₱{{ number_format($order->total, 2) }}</td>
                                     <td class="px-6 py-4 text-sm">

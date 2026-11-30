@@ -97,11 +97,11 @@
         }
     </style>
 </head>
-<body class="bg-gray-50 overflow-x-hidden">
-    <div class="flex min-h-screen overflow-hidden flex-col md:flex-row">
+<body class="bg-[#EAF1E8] md:overflow-hidden">
+    <div class="flex min-h-screen flex-col md:h-screen md:flex-row md:overflow-hidden">
         <div id="mobile-sidebar-overlay" class="fixed inset-0 z-30 hidden bg-black/40 md:hidden"></div>
         <!-- Sidebar -->
-        <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 h-dvh w-[min(86vw,20rem)] max-w-[86vw] -translate-x-full transform overflow-y-auto bg-gradient-to-b from-green-800 to-green-900 text-white shadow-lg transition-transform duration-300 md:static md:h-screen md:w-64 md:translate-x-0 md:flex-shrink-0">
+        <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 h-dvh w-[min(86vw,20rem)] max-w-[86vw] -translate-x-full transform overflow-y-auto bg-gradient-to-b from-[#0B3D2E] to-[#071F1B] text-white shadow-lg transition-transform duration-300 md:static md:h-screen md:w-64 md:translate-x-0 md:flex-shrink-0">
             <!-- Logo -->
             <div class="p-6 border-b border-green-700">
                 <a href="{{ route('admin.dashboard') }}" class="flex items-center gap-3">
@@ -116,6 +116,19 @@
             </div>
 
             <!-- Navigation Menu -->
+            @php
+                $adminNavCounts = [
+                    'orders' => \App\Models\Order::where('status', 'pending')->count(),
+                    'sellers' => \App\Models\User::where('role', 'seller')->whereNotNull('seller_request_date')->count(),
+                    'drivers' => \App\Models\DriverApplication::where('status', 'pending')->count(),
+                    'arindo' => \App\Models\Product::where('is_arindo', true)->where('arindo_status', 'pending_verification')->count(),
+                    'inquiries' => \App\Models\Inquiry::where('is_read', false)->count(),
+                    'messages' => \App\Models\Notification::where('user_id', Auth::id())
+                        ->where('type', 'message')
+                        ->where('is_read', false)
+                        ->count(),
+                ];
+            @endphp
             <nav class="sidebar-nav mt-6 px-3 sm:mt-8 sm:px-4">
                 <div class="space-y-1.5 sm:space-y-2">
                     <!-- Dashboard -->
@@ -139,7 +152,12 @@
                     <!-- Orders -->
                     <a href="{{ route('admin.orders.index') }}" class="nav-link flex items-center gap-3 px-4 py-3 rounded-lg transition {{ Route::is('admin.orders.*') ? 'active' : 'hover:bg-green-700' }}">
                         <i class="fas fa-shopping-cart w-5"></i>
-                        <span>Orders</span>
+                        <span class="min-w-0 flex-1 truncate">Orders</span>
+                        @if ($adminNavCounts['orders'] > 0)
+                            <span class="ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-500 px-1.5 text-[10px] font-bold leading-none text-white" aria-label="{{ $adminNavCounts['orders'] }} pending orders">
+                                {{ $adminNavCounts['orders'] > 99 ? '99+' : $adminNavCounts['orders'] }}
+                            </span>
+                        @endif
                     </a>
 
                     <!-- Customers -->
@@ -151,24 +169,55 @@
                     <!-- Sellers -->
                     <a href="{{ route('admin.sellers.index') }}" class="nav-link flex items-center gap-3 px-4 py-3 rounded-lg transition {{ Route::is('admin.sellers.*') ? 'active' : 'hover:bg-green-700' }}">
                         <i class="fas fa-store w-5"></i>
-                        <span>Sellers</span>
+                        <span class="min-w-0 flex-1 truncate">Sellers</span>
+                        @if ($adminNavCounts['sellers'] > 0)
+                            <span class="ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-500 px-1.5 text-[10px] font-bold leading-none text-white" aria-label="{{ $adminNavCounts['sellers'] }} seller applications">
+                                {{ $adminNavCounts['sellers'] > 99 ? '99+' : $adminNavCounts['sellers'] }}
+                            </span>
+                        @endif
                     </a>
 
                     <a href="{{ route('admin.drivers.index') }}" class="nav-link flex items-center gap-3 px-4 py-3 rounded-lg transition {{ Route::is('admin.drivers.*') ? 'active' : 'hover:bg-green-700' }}">
                         <i class="fas fa-id-card w-5"></i>
-                        <span>Driver Applications</span>
+                        <span class="min-w-0 flex-1 truncate">Driver Applications</span>
+                        @if ($adminNavCounts['drivers'] > 0)
+                            <span class="ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-500 px-1.5 text-[10px] font-bold leading-none text-white" aria-label="{{ $adminNavCounts['drivers'] }} pending driver applications">
+                                {{ $adminNavCounts['drivers'] > 99 ? '99+' : $adminNavCounts['drivers'] }}
+                            </span>
+                        @endif
                     </a>
 
                     <!-- Arindo Verification -->
                     <a href="{{ route('admin.arindo.index') }}" class="nav-link flex items-center gap-3 px-4 py-3 rounded-lg transition {{ Route::is('admin.arindo.*') ? 'active' : 'hover:bg-green-700' }}">
                         <i class="fas fa-landmark w-5"></i>
-                        <span>Arindo Listings</span>
+                        <span class="min-w-0 flex-1 truncate">Arindo Listings</span>
+                        @if ($adminNavCounts['arindo'] > 0)
+                            <span class="ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-500 px-1.5 text-[10px] font-bold leading-none text-white" aria-label="{{ $adminNavCounts['arindo'] }} listings awaiting verification">
+                                {{ $adminNavCounts['arindo'] > 99 ? '99+' : $adminNavCounts['arindo'] }}
+                            </span>
+                        @endif
                     </a>
 
                     <!-- Financial -->
-                    <a href="{{ route('admin.financial.index') }}" class="nav-link flex items-center gap-3 px-4 py-3 rounded-lg transition {{ Route::is('admin.financial.*') ? 'active' : 'hover:bg-green-700' }}">
+                    <a href="{{ route('admin.financial.index') }}" class="nav-link flex items-center gap-3 px-4 py-3 rounded-lg transition {{ Route::is('admin.financial.index', 'admin.financial.revenue', 'admin.financial.commissions') ? 'active' : 'hover:bg-green-700' }}">
                         <i class="fas fa-chart-pie w-5"></i>
                         <span>Financial</span>
+                    </a>
+
+                    <a href="{{ route('admin.financial.sales-report') }}" class="nav-link flex items-center gap-3 px-4 py-3 rounded-lg transition {{ Route::is('admin.financial.sales-report*') ? 'active' : 'hover:bg-green-700' }}">
+                        <i class="fas fa-file-invoice-dollar w-5"></i>
+                        <span>Sales Report</span>
+                    </a>
+
+                    <a href="{{ route('admin.reports.index') }}" class="nav-link flex items-center gap-3 px-4 py-3 rounded-lg transition {{ Route::is('admin.reports.*') ? 'active' : 'hover:bg-green-700' }}">
+                        <i class="fas fa-file-export w-5"></i>
+                        <span>Reports</span>
+                    </a>
+
+                    <!-- Bank & Cards -->
+                    <a href="{{ route('admin.financial.bank-cards') }}" class="nav-link flex items-center gap-3 px-4 py-3 rounded-lg transition {{ Route::is('admin.financial.bank-cards') ? 'active' : 'hover:bg-green-700' }}">
+                        <i class="fas fa-credit-card w-5"></i>
+                        <span>Bank &amp; Cards</span>
                     </a>
 
                     <!-- System Settings -->
@@ -180,13 +229,23 @@
                     <!-- Inquiries -->
                     <a href="{{ route('admin.inquiries.index') }}" class="nav-link flex items-center gap-3 px-4 py-3 rounded-lg transition {{ Route::is('admin.inquiries.*') ? 'active' : 'hover:bg-green-700' }}">
                         <i class="fas fa-envelope w-5"></i>
-                        <span>Inquiries</span>
+                        <span class="min-w-0 flex-1 truncate">Inquiries</span>
+                        @if ($adminNavCounts['inquiries'] > 0)
+                            <span class="ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-500 px-1.5 text-[10px] font-bold leading-none text-white" aria-label="{{ $adminNavCounts['inquiries'] }} unread inquiries">
+                                {{ $adminNavCounts['inquiries'] > 99 ? '99+' : $adminNavCounts['inquiries'] }}
+                            </span>
+                        @endif
                     </a>
 
                     <!-- Messages -->
                     <a href="{{ route('admin.messages') }}" class="nav-link flex items-center gap-3 px-4 py-3 rounded-lg transition {{ Route::is('admin.messages') ? 'active' : 'hover:bg-green-700' }}">
                         <i class="fas fa-comment-dots w-5"></i>
-                        <span>Messages</span>
+                        <span class="min-w-0 flex-1 truncate">Messages</span>
+                        @if ($adminNavCounts['messages'] > 0)
+                            <span class="ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-500 px-1.5 text-[10px] font-bold leading-none text-white" aria-label="{{ $adminNavCounts['messages'] }} unread messages">
+                                {{ $adminNavCounts['messages'] > 99 ? '99+' : $adminNavCounts['messages'] }}
+                            </span>
+                        @endif
                     </a>
                 </div>
             </nav>
@@ -211,7 +270,7 @@
                         <i class="fas fa-user"></i>
                         <span>Profile</span>
                     </a>
-                    <form method="POST" action="{{ route('logout') }}">
+                    <form method="POST" action="{{ route('logout') }}" onsubmit="return confirm('Are you sure you want to log out?');">
                         @csrf
                         <button type="submit" class="flex w-full items-center justify-center gap-2 rounded-lg bg-white/10 px-2 py-2 text-sm font-medium text-green-200 transition hover:bg-white/20 hover:text-white">
                             <i class="fas fa-sign-out-alt"></i>
@@ -223,7 +282,7 @@
         </aside>
 
         <!-- Main Content -->
-        <main class="flex-1 overflow-auto bg-gray-50">
+        <main class="min-w-0 flex-1 bg-gradient-to-br from-[#EDF3E8] via-[#E8F3EB] to-[#E0F1E9] md:h-screen md:overflow-y-auto">
             <!-- Top Bar -->
             <div class="sticky top-0 z-10 border-b border-gray-200 bg-white/95 backdrop-blur">
                 <div class="flex items-center justify-between gap-2 px-3 py-2 sm:px-6 sm:py-3">
@@ -401,17 +460,27 @@
 
             const setActiveLink = () => {
                 const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
+                let activeLink = null;
+                let activePathLength = -1;
 
                 sidebarLinks.forEach((link) => {
                     const href = link.getAttribute('href');
                     const linkPath = href
                         ? new URL(href, window.location.origin).pathname.replace(/\/+$/, '') || '/'
                         : '';
-                    const isActive = Boolean(href) && (
+                    const matchesCurrentPath = Boolean(href) && (
                         currentPath === linkPath ||
                         (currentPath.startsWith(linkPath + '/') && linkPath !== '/admin')
                     );
 
+                    if (matchesCurrentPath && linkPath.length > activePathLength) {
+                        activeLink = link;
+                        activePathLength = linkPath.length;
+                    }
+                });
+
+                sidebarLinks.forEach((link) => {
+                    const isActive = link === activeLink;
                     link.classList.toggle('active', isActive);
                     if (isActive) {
                         link.setAttribute('aria-current', 'page');
@@ -483,5 +552,6 @@
             });
         });
     </script>
+    @include('partials.message-polling')
 </body>
 </html>

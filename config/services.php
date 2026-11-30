@@ -53,6 +53,11 @@ return [
         'webhook_secret' => env('PAYMONGO_WEBHOOK_SECRET'),
     ],
 
+    'iprog_sms' => [
+        'api_token' => env('IPROG_SMS_API_TOKEN'),
+        'sms_provider' => env('IPROG_SMS_PROVIDER', 0),
+    ],
+
     'geocoding' => [
         'user_agent' => env('GEOCODING_USER_AGENT', env('APP_NAME', 'PRUTEXPRES') . '/1.0 (' . env('APP_URL', 'http://localhost') . ')'),
     ],

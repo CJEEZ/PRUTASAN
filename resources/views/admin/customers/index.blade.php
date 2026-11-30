@@ -90,7 +90,7 @@
                                             {{ ucfirst($customer->role) }}
                                         </span>
                                     </td>
-                                    <td class="px-6 py-4 text-sm text-gray-600">{{ $customer->created_at->format('M d, Y') }}</td>
+                                    <td class="px-6 py-4 text-sm text-gray-600">{{ $customer->created_at->copy()->setTimezone('Asia/Manila')->format('M d, Y') }}</td>
                                     <td class="px-6 py-4 text-center">
                                         <div class="flex justify-center gap-2">
                                             <a href="{{ route('admin.customers.show', $customer) }}"

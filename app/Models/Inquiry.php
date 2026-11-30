@@ -9,8 +9,11 @@ class Inquiry extends Model
 {
     use HasFactory;
 
+    public const CATEGORY_ARINDO_AUTO_REPLY = 'arindo_auto_reply';
+
     protected $fillable = [
         'conversation_id',
+        'product_id',
         'name',
         'email',
         'subject',
@@ -39,6 +42,11 @@ class Inquiry extends Model
     public function conversation()
     {
         return $this->belongsTo(Conversation::class);
+    }
+
+    public function product()
+    {
+        return $this->belongsTo(Product::class);
     }
 
     public function sender()

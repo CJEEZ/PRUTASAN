@@ -189,7 +189,7 @@
         <aside data-contact-index class="border-b border-emerald-100 bg-emerald-50/40 md:border-b-0 md:border-r">
             <div class="flex items-center justify-between border-b border-gray-200 px-4 py-3">
                 <h4 class="text-xs font-bold uppercase tracking-[0.25em] text-slate-500">Inbox</h4>
-                <span class="rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-700">{{ count($contacts) }}</span>
+                <span data-inbox-count class="rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-700">{{ count($contacts) }}</span>
             </div>
 
             <div class="space-y-2 p-3">
@@ -205,6 +205,7 @@
                                     </div>
                                 @endif
                                 <span class="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white {{ ($contact['status'] ?? 'offline') === 'online' ? 'bg-emerald-500' : 'bg-black' }}"></span>
+                                <span data-message-count class="absolute -right-1 -top-1 hidden h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-red-600 px-1 text-[10px] font-bold leading-none text-white shadow" aria-label="0 messages sent"></span>
                             </div>
                             <div class="min-w-0 flex-1">
                                 <div class="flex items-center justify-between gap-2">
@@ -218,7 +219,7 @@
                         </button>
                     @endforeach
                 @else
-                    <div class="flex min-h-[180px] flex-col items-center justify-center rounded-2xl border border-dashed border-emerald-200 bg-white p-5 text-center text-slate-500">
+                    <div data-inbox-empty-state class="flex min-h-[180px] flex-col items-center justify-center rounded-2xl border border-dashed border-emerald-200 bg-white p-5 text-center text-slate-500">
                         <div class="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600"><i class="fas fa-inbox"></i></div>
                         <p class="text-sm font-semibold text-slate-700">No conversations yet</p>
                         <p class="mt-1 text-xs text-slate-500">Messages from customers, sellers, or drivers will appear here.</p>
@@ -286,15 +287,15 @@
                 </div>
             </div>
 
-            <form data-chat-form data-recipient-id="{{ $activeContact['user_id'] ?? '' }}" data-recipient-name="{{ $activeContact['name'] }}" data-recipient-email="{{ $activeContact['email'] ?? '' }}" data-recipient-role="{{ $activeContact['role'] ?? 'Support' }}" method="POST" action="{{ route('inquiries.store') }}" class="border-t border-gray-200 bg-white p-3 sm:p-4">
+            <form data-chat-form data-recipient-id="{{ $activeContact['user_id'] ?? '' }}" data-recipient-name="{{ $activeContact['name'] }}" data-recipient-email="{{ $activeContact['email'] ?? '' }}" data-recipient-role="{{ $activeContact['role'] ?? 'Support' }}" method="POST" action="{{ route('inquiries.store') }}" class="min-w-0 border-t border-gray-200 bg-white p-2 sm:p-4">
                 @csrf
                 <input type="hidden" name="recipient_id" value="{{ $activeContact['user_id'] ?? '' }}">
                 <input type="hidden" name="recipient_name" value="{{ $activeContact['name'] }}">
                 <input type="hidden" name="recipient_email" value="{{ $activeContact['email'] ?? '' }}">
                 <input type="hidden" name="recipient_role" value="{{ $activeContact['role'] ?? 'Support' }}">
-                <div class="flex items-end gap-3 rounded-2xl border border-gray-200 bg-gray-50 p-2">
-                    <textarea name="message" data-chat-input rows="1" placeholder="Write a message..." class="max-h-32 min-h-[44px] flex-1 resize-none border-0 bg-transparent px-3 py-2 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none"></textarea>
-                    <button type="submit" class="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-500"><i class="fas fa-paper-plane"></i></button>
+                <div class="flex w-full min-w-0 items-end gap-1.5 rounded-xl border border-gray-200 bg-gray-50 p-1.5 sm:gap-2">
+                    <textarea name="message" data-chat-input rows="1" placeholder="Write a message..." class="max-h-32 min-h-[44px] min-w-0 flex-1 resize-none border-0 bg-transparent px-2.5 py-2 text-base text-slate-700 placeholder:text-slate-400 focus:outline-none sm:px-3 sm:text-sm"></textarea>
+                    <button type="submit" class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-500"><i class="fas fa-paper-plane"></i></button>
                 </div>
             </form>
         </main>
@@ -613,6 +614,21 @@
             showMobileChat();
         };
 
+        window.fruitExpressAddInboxContact = function (item) {
+            contactItems.push(item);
+            item.addEventListener('click', function () {
+                setRecipient(item);
+            });
+        };
+
+        window.fruitExpressCacheThreadMessages = function (messages) {
+            const threadKey = form?.dataset.threadKey;
+            if (threadKey) {
+                threadCache[threadKey] = messages;
+                persistThreadCache();
+            }
+        };
+
         const sortContactsByScore = function () {
             const container = contactItems[0]?.parentNode;
             if (!container) {
@@ -796,6 +812,7 @@
 
                         input.value = '';
                         thread.scrollTop = thread.scrollHeight;
+                        window.dispatchEvent(new Event('fruitexpress:message-sent'));
                     })
                     .catch(function () {
                         alert('Message could not be sent. Please try again.');
@@ -809,4 +826,5 @@
         }
     });
 </script>
+@include('partials.message-inbox-updates')
 @endsection

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -149,6 +150,11 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(PaymentMethod::class);
     }
 
+    public function withdrawals()
+    {
+        return $this->hasMany(Withdrawal::class, 'seller_id');
+    }
+
     // Get default payment method
     public function defaultPaymentMethod()
     {
@@ -169,6 +175,11 @@ class User extends Authenticatable implements MustVerifyEmail
     public function driverApplications()
     {
         return $this->hasMany(DriverApplication::class);
+    }
+
+    public function latestDriverApplication(): HasOne
+    {
+        return $this->hasOne(DriverApplication::class)->latestOfMany();
     }
 
     public function driverShipments()

@@ -5,7 +5,7 @@
                 <div class="flex items-center justify-between p-6 border-b border-gray-200">
                     <div>
                         <h2 class="text-xl font-semibold text-gray-900">Order #{{ $order->order_number }}</h2>
-                        <p class="text-sm text-gray-500">{{ ucfirst($order->status) }} • {{ $order->created_at->format('M d, Y H:i') }}</p>
+                        <p class="text-sm text-gray-500">{{ ucfirst($order->status) }} • {{ $order->created_at->copy()->setTimezone('Asia/Manila')->format('M d, Y H:i') }}</p>
                     </div>
                     <button wire:click="close" class="text-gray-500 hover:text-orange-600 text-2xl leading-none">×</button>
                 </div>
@@ -47,8 +47,9 @@
                             </div>
 
                             <div class="rounded-lg overflow-hidden border border-gray-200">
-                                <div id="order-tracking-map" class="w-full h-72"></div>
+                                <div id="order-tracking-map" wire:ignore class="w-full h-72"></div>
                             </div>
+                            <p id="order-tracking-route-status" class="mt-2 text-xs text-gray-600" role="status" aria-live="polite"></p>
                         </div>
                     </div>
 
@@ -90,47 +91,127 @@
         const mapContainer = document.getElementById('order-tracking-map');
         if (!mapContainer) return;
 
-        if (window.orderTrackingMap) {
-            window.orderTrackingMap.remove();
-            window.orderTrackingMap = null;
-        }
-
         const orderLat = {{ $order?->latitude ?? 'null' }};
         const orderLng = {{ $order?->longitude ?? 'null' }};
         const driverLat = {{ $order?->driver_latitude ?? 'null' }};
         const driverLng = {{ $order?->driver_longitude ?? 'null' }};
         const mapboxPublicToken = @json(config('services.mapbox.public_access_token'));
+        const orderLatitude = Number(orderLat);
+        const orderLongitude = Number(orderLng);
+        const driverLatitude = driverLat === null || driverLat === '' ? null : Number(driverLat);
+        const driverLongitude = driverLng === null || driverLng === '' ? null : Number(driverLng);
 
-        if (orderLat === null || orderLng === null) {
+        if (
+            orderLat === null || orderLng === null || orderLat === '' || orderLng === ''
+            || !Number.isFinite(orderLatitude) || Math.abs(orderLatitude) > 90
+            || !Number.isFinite(orderLongitude) || Math.abs(orderLongitude) > 180
+        ) {
             mapContainer.innerHTML = '<div class="flex h-full items-center justify-center text-gray-500">Delivery location not set.</div>';
             return;
         }
 
-        const map = L.map('order-tracking-map').setView([orderLat, orderLng], driverLat && driverLng ? 11 : 14);
-        window.orderTrackingMap = map;
+        const hasDriverLocation = Number.isFinite(driverLatitude) && Math.abs(driverLatitude) <= 90
+            && Number.isFinite(driverLongitude) && Math.abs(driverLongitude) <= 180;
+        let state = window.orderTrackingMapState;
+        if (state && state.container !== mapContainer) {
+            state.map.remove();
+            state = null;
+        }
 
-        const tileUrl = mapboxPublicToken
-            ? 'https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/256/{z}/{x}/{y}?access_token=' + encodeURIComponent(mapboxPublicToken)
-            : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
-        const tileAttribution = mapboxPublicToken
-            ? '&copy; <a href="https://www.mapbox.com/about/maps/">Mapbox</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-            : '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>';
-        L.tileLayer(tileUrl, {
-            maxZoom: mapboxPublicToken ? 22 : 19,
-            attribution: tileAttribution,
-        }).addTo(map);
+        if (!state) {
+            const map = L.map(mapContainer).setView([orderLatitude, orderLongitude], hasDriverLocation ? 11 : 14);
+            const tileUrl = mapboxPublicToken
+                ? 'https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/256/{z}/{x}/{y}?access_token=' + encodeURIComponent(mapboxPublicToken)
+                : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+            const tileAttribution = mapboxPublicToken
+                ? '&copy; <a href="https://www.mapbox.com/about/maps/">Mapbox</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                : '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>';
+            L.tileLayer(tileUrl, {
+                maxZoom: mapboxPublicToken ? 22 : 19,
+                attribution: tileAttribution,
+            }).addTo(map);
 
-        L.marker([orderLat, orderLng]).addTo(map).bindPopup('Delivery Location').openPopup();
+            state = {
+                container: mapContainer,
+                map: map,
+                orderMarker: null,
+                driverMarker: null,
+                routeLayer: null,
+                routeRequestId: 0,
+                lastRouteRequestAt: 0,
+                completedRouteKey: null,
+                lastRouteFailed: false,
+            };
+            window.orderTrackingMapState = state;
+            window.orderTrackingMap = map;
+        }
 
-        if (driverLat && driverLng) {
-            L.marker([driverLat, driverLng], {icon: L.icon({
+        const map = state.map;
+        if (!state.orderMarker) {
+            state.orderMarker = L.marker([orderLatitude, orderLongitude]).addTo(map).bindPopup('Delivery Location');
+        } else {
+            state.orderMarker.setLatLng([orderLatitude, orderLongitude]);
+        }
+
+        const routeStatus = document.getElementById('order-tracking-route-status');
+        if (hasDriverLocation) {
+            if (!state.driverMarker) {
+                state.driverMarker = L.marker([driverLatitude, driverLongitude], {icon: L.icon({
                 iconUrl: 'https://cdn-icons-png.flaticon.com/512/1946/1946429.png',
                 iconSize: [30, 30],
                 iconAnchor: [15, 30]
-            })}).addTo(map).bindPopup('Driver Location');
+                })}).addTo(map).bindPopup('Driver Location');
+            } else {
+                state.driverMarker.setLatLng([driverLatitude, driverLongitude]);
+            }
 
-            const poly = L.polyline([[driverLat, driverLng], [orderLat, orderLng]], {color: 'blue', weight: 4, opacity: 0.7}).addTo(map);
-            map.fitBounds(poly.getBounds(), {padding: [40, 40]});
+            const bounds = L.latLngBounds([state.driverMarker.getLatLng(), state.orderMarker.getLatLng()]);
+            map.fitBounds(bounds.pad(0.15), { maxZoom: 15 });
+            const routeKey = `${driverLatitude},${driverLongitude};${orderLatitude},${orderLongitude}`;
+            const canRequestRoute = Date.now() - state.lastRouteRequestAt >= 30000;
+            if (mapboxPublicToken && routeKey !== state.completedRouteKey && canRequestRoute) {
+                state.lastRouteRequestAt = Date.now();
+                state.lastRouteFailed = false;
+                const requestId = ++state.routeRequestId;
+                const coordinates = `${driverLongitude},${driverLatitude};${orderLongitude},${orderLatitude}`;
+                const routeUrl = `https://api.mapbox.com/directions/v5/mapbox/driving/${coordinates}?overview=full&geometries=geojson&steps=false&alternatives=false&access_token=${encodeURIComponent(mapboxPublicToken)}`;
+                if (routeStatus) routeStatus.textContent = 'Loading driving route...';
+
+                fetch(routeUrl).then(response => {
+                    if (!response.ok) throw new Error(`Route request failed (${response.status}).`);
+                    return response.json();
+                }).then(data => {
+                    if (requestId !== state.routeRequestId) return;
+                    if (data.code !== 'Ok' || !data.routes || !data.routes.length) {
+                        throw new Error('A driving route is not available for these locations.');
+                    }
+
+                    const route = data.routes[0];
+                    if (state.routeLayer) map.removeLayer(state.routeLayer);
+                    state.routeLayer = L.geoJSON(route.geometry, {
+                        style: { color: '#2563eb', weight: 5, opacity: 0.9 },
+                    }).addTo(map);
+                    const routeBounds = state.routeLayer.getBounds();
+                    if (routeBounds.isValid()) map.fitBounds(routeBounds.pad(0.12), { maxZoom: 15 });
+                    state.completedRouteKey = routeKey;
+
+                    if (routeStatus) {
+                        const minutes = Math.round(route.duration / 60);
+                        routeStatus.textContent = `Driving route: ${(route.distance / 1000).toFixed(1)} km, about ${minutes} min.`;
+                    }
+                }).catch(error => {
+                    if (requestId !== state.routeRequestId) return;
+                    state.lastRouteFailed = true;
+                    if (routeStatus) routeStatus.textContent = 'The driving route could not be loaded. No straight-line route is shown.';
+                    console.warn('Unable to load order tracking route:', error);
+                });
+            } else if (!mapboxPublicToken && routeStatus) {
+                routeStatus.textContent = 'Driving directions are not configured. A straight-line substitute is not shown.';
+            } else if (routeStatus && routeKey !== state.completedRouteKey && !state.lastRouteFailed) {
+                routeStatus.textContent = 'Waiting to refresh the driving route...';
+            }
+        } else if (routeStatus) {
+            routeStatus.textContent = 'Waiting for the driver to share a GPS location.';
         }
     }
 

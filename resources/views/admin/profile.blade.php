@@ -108,7 +108,7 @@
                     </div>
                     <div class="flex justify-between gap-3 pb-1">
                         <dt class="text-gray-500">Last updated</dt>
-                        <dd class="font-semibold text-gray-900 text-right">{{ $user->updated_at ? $user->updated_at->format('M d, Y') : 'N/A' }}</dd>
+                        <dd class="font-semibold text-gray-900 text-right">{{ $user->updated_at ? $user->updated_at->copy()->setTimezone('Asia/Manila')->format('M d, Y') : 'N/A' }}</dd>
                     </div>
                 </dl>
             </div>

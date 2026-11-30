@@ -75,17 +75,22 @@ class OrderController extends Controller
         $driverLatitude = $order->driver_latitude ?? $latestDriverLocation?->latitude;
         $driverLongitude = $order->driver_longitude ?? $latestDriverLocation?->longitude;
 
-        $fullAddress = trim(sprintf('%s, %s, %s, %s %s, Philippines',
-            $order->street_address,
-            $order->barangay,
-            $order->city,
-            $order->province,
-            $order->postal_code
-        ));
+        $fullAddress = $order->isFarmPickup()
+            ? 'Pickup location will be coordinated with the seller.'
+            : trim(sprintf('%s, %s, %s, %s %s, Philippines',
+                $order->street_address,
+                $order->barangay,
+                $order->city,
+                $order->province,
+                $order->postal_code
+            ));
 
         return response()->json([
             'order_number' => $order->order_number,
             'status' => $order->status,
+            'shipping_method' => $order->shipping_method,
+            'shipping_method_label' => $order->shippingMethodLabel(),
+            'tracking_number' => $order->tracking_number,
             'street_address' => $order->street_address,
             'barangay' => $order->barangay,
             'city' => $order->city,

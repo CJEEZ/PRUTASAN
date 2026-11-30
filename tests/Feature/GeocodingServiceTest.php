@@ -67,6 +67,30 @@ class GeocodingServiceTest extends TestCase
             && $request['limit'] === 5);
     }
 
+    public function test_postal_code_1633_fills_upper_bicutan_instead_of_geocoder_mislabel(): void
+    {
+        Http::fake();
+
+        $user = User::create([
+            'name' => 'Postal Code Customer',
+            'email' => 'postal-code@example.com',
+            'password' => bcrypt('password123'),
+            'role' => 'customer',
+        ]);
+
+        $this->actingAs($user)
+            ->getJson(route('checkout.postal-code', ['postal_code' => '1633']))
+            ->assertOk()
+            ->assertJsonPath('locations.0.barangay', 'Upper Bicutan')
+            ->assertJsonPath('locations.0.city', 'Taguig City')
+            ->assertJsonPath('locations.0.province', 'Metro Manila')
+            ->assertJsonPath('locations.0.postal_code', '1633')
+            ->assertJsonPath('locations.0.latitude', 14.4992049)
+            ->assertJsonPath('locations.0.longitude', 121.0498536);
+
+        Http::assertNothingSent();
+    }
+
     public function test_geocodes_philippine_address_and_saves_order_coordinates(): void
     {
         Http::fake([
@@ -258,15 +282,18 @@ class GeocodingServiceTest extends TestCase
         $this->actingAs($user)
             ->get(route('checkout.show'))
             ->assertOk()
-            ->assertSee('addressSuggestions')
-            ->assertSee('Enter a city/municipality or delivery address');
+            ->assertSee('name="postal_code"', false)
+            ->assertSee('name="city"', false)
+            ->assertSee('name="barangay"', false)
+            ->assertSee('Street / Sitio / Purok')
+            ->assertSee('Delivery is currently available only within Oriental Mindoro.');
 
         $this->actingAs($user)
             ->post(route('checkout.process'), [
                 'name' => $user->name,
                 'phone' => '09123456789',
-                'address' => 'Poblacion',
-                'barangay' => 'Poblacion',
+                'address' => 'Sitio Poblacion',
+                'barangay' => 'Poblacion I',
                 'city' => 'Victoria',
                 'province' => 'Oriental Mindoro',
                 'postal_code' => '5205',

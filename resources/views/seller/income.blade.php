@@ -43,6 +43,17 @@
                 </div>
             </div>
 
+            <section class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:rounded-2xl sm:p-6">
+                <div class="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+                    <div>
+                        <h2 class="text-lg font-semibold text-slate-900">Available to withdraw</h2>
+                        <p class="mt-1 text-sm text-slate-600">Delivered, paid product sales less included tax, each order line’s saved commission, and pending or completed withdrawals.</p>
+                    </div>
+                    <p class="text-2xl font-bold text-emerald-700">₱{{ number_format($withdrawableBalance, 2) }}</p>
+                </div>
+                @include('seller._withdrawal-form')
+            </section>
+
             <div class="min-h-[80px] min-w-0 rounded-xl border border-gray-100 bg-white p-2 shadow-sm sm:min-h-[88px] sm:p-3">
                 <div class="flex items-center justify-between gap-2">
                     <div class="min-w-0">
@@ -143,6 +154,18 @@
                                 <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-r from-orange-400 to-pink-400 text-sm font-bold text-white">
                                     {{ $index + 1 }}
                                 </div>
+                                <div class="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-orange-100 sm:h-14 sm:w-14">
+                                    <span class="flex h-full w-full items-center justify-center text-orange-500" aria-hidden="true">
+                                        <i class="fas fa-leaf"></i>
+                                    </span>
+                                    @if($product->product?->image_url)
+                                        <img src="{{ $product->product->image_url }}"
+                                             alt="{{ $product->product->name ?? 'Product image' }}"
+                                             class="absolute inset-0 h-full w-full object-cover"
+                                             loading="lazy"
+                                             onerror="this.remove();">
+                                    @endif
+                                </div>
                                 <div class="min-w-0">
                                     <p class="break-words font-medium text-gray-900">{{ $product->product->name ?? 'Unknown Product' }}</p>
                                     <p class="text-xs text-gray-600 sm:text-sm">{{ $product->total_quantity }} units sold</p>
@@ -225,7 +248,7 @@
                             </div>
                             <div class="shrink-0 text-right">
                                 <p class="text-sm font-semibold text-gray-900">₱{{ number_format($order->total, 2) }}</p>
-                                <p class="text-xs text-gray-500">{{ $order->created_at->format('M d, Y') }}</p>
+                                <p class="text-xs text-gray-500">{{ $order->created_at->copy()->setTimezone('Asia/Manila')->format('M d, Y') }}</p>
                             </div>
                         </div>
                         <div class="mt-3 flex items-center justify-between gap-2 border-t border-gray-100 pt-2">
@@ -274,7 +297,7 @@
                                     ₱{{ number_format($order->total, 2) }}
                                 </td>
                                 <td class="whitespace-nowrap px-3 py-2 text-xs text-gray-500 sm:px-6 sm:py-4 sm:text-sm">
-                                    {{ $order->created_at->format('M d, Y') }}
+                                    {{ $order->created_at->copy()->setTimezone('Asia/Manila')->format('M d, Y') }}
                                 </td>
                             </tr>
                         @empty
@@ -292,13 +315,12 @@
             </div>
         </div>
 
-        <!-- Payout History (Legacy Section) -->
-        @if(count($payouts) > 0)
+        <!-- Withdrawal request history -->
         <div class="rounded-xl border border-gray-100 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-6">
             <div class="mb-3 flex items-center justify-between sm:mb-6">
                 <div>
-                    <h3 class="text-base font-semibold text-gray-900 sm:text-lg">Payout History</h3>
-                    <p class="text-xs text-gray-600 sm:text-sm">Your withdrawal records</p>
+                    <h3 class="text-base font-semibold text-gray-900 sm:text-lg">Withdrawal Requests</h3>
+                    <p class="text-xs text-gray-600 sm:text-sm">Admin review and manual payout status</p>
                 </div>
                 <svg class="w-6 h-6 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/>
@@ -310,26 +332,37 @@
                         <tr>
                             <th class="whitespace-nowrap px-3 py-2 text-left text-[10px] font-medium uppercase tracking-wider text-gray-500 sm:px-6 sm:py-3 sm:text-xs">Date</th>
                             <th class="whitespace-nowrap px-3 py-2 text-left text-[10px] font-medium uppercase tracking-wider text-gray-500 sm:px-6 sm:py-3 sm:text-xs">Amount</th>
+                            <th class="whitespace-nowrap px-3 py-2 text-left text-[10px] font-medium uppercase tracking-wider text-gray-500 sm:px-6 sm:py-3 sm:text-xs">Payout destination</th>
                             <th class="whitespace-nowrap px-3 py-2 text-left text-[10px] font-medium uppercase tracking-wider text-gray-500 sm:px-6 sm:py-3 sm:text-xs">Status</th>
                         </tr>
                     </thead>
                     <tbody class="bg-white divide-y divide-gray-200">
-                        @foreach($payouts as $payout)
+                        @forelse($payouts as $payout)
                         <tr>
                             <td class="whitespace-nowrap px-3 py-2 text-xs font-medium text-gray-900 sm:px-6 sm:py-4 sm:text-sm">{{ $payout->created_at->format('Y-m-d') }}</td>
                             <td class="whitespace-nowrap px-3 py-2 text-xs text-gray-900 sm:px-6 sm:py-4 sm:text-sm">₱{{ number_format($payout->amount, 2) }}</td>
+                            <td class="whitespace-nowrap px-3 py-2 text-xs text-gray-900 sm:px-6 sm:py-4 sm:text-sm">{{ $payout->bank_name }} •••• {{ substr($payout->account_number, -4) }}</td>
                             <td class="whitespace-nowrap px-3 py-2 sm:px-6 sm:py-4">
-                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                                    {{ $payout->status }}
+                                <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium {{ $payout->status === 'paid' ? 'bg-green-100 text-green-800' : ($payout->status === 'rejected' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800') }}">
+                                    {{ ucfirst($payout->status) }}
                                 </span>
+                                @if($payout->admin_note)
+                                    <p class="mt-1 text-xs text-gray-500">{{ $payout->admin_note }}</p>
+                                @endif
+                                @if($payout->reference)
+                                    <p class="mt-1 text-xs text-gray-500">Ref: {{ $payout->reference }}</p>
+                                @endif
                             </td>
                         </tr>
-                        @endforeach
+                        @empty
+                        <tr>
+                            <td colspan="4" class="px-3 py-6 text-center text-sm text-gray-500">No withdrawal requests yet.</td>
+                        </tr>
+                        @endforelse
                     </tbody>
                 </table>
             </div>
         </div>
-        @endif
     </main>
 </div>
 

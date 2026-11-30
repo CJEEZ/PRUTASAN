@@ -8,8 +8,7 @@
     <meta name="apple-mobile-web-app-title" content="Fruit2Web">
     <meta name="theme-color" content="#558467">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-
-    <title>{{ config('app.name', 'Fruit2Web') }}</title>
+    @include('partials.seo')
 
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.bunny.net">

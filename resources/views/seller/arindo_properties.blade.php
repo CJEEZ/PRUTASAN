@@ -54,6 +54,9 @@
                             <div class="min-w-0 flex-1">
                                 <p class="break-words font-semibold text-gray-900">{{ $property->name }}</p>
                                 <p class="break-words text-xs text-gray-500">{{ $property->location ?? 'Location not set' }}</p>
+                                @if($property->postal_code)
+                                    <p class="mt-1 text-xs font-medium text-gray-700">Postal code: {{ $property->postal_code }}</p>
+                                @endif
                                 <span class="mt-2 inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase {{ $property->arindo_status === 'available_for_arindo' ? 'bg-green-100 text-green-800' : ($property->arindo_status === 'pending_verification' ? 'bg-yellow-100 text-yellow-800' : 'bg-red-100 text-red-800') }}">
                                     {{ str_replace('_', ' ', ucfirst($property->arindo_status)) }}
                                 </span>
@@ -104,6 +107,9 @@
                                         <div>
                                             <p class="font-semibold text-gray-900">{{ $property->name }}</p>
                                             <p class="text-xs text-gray-500">{{ $property->location ?? 'Location not set' }}</p>
+                                            @if($property->postal_code)
+                                                <p class="mt-1 text-xs font-medium text-gray-700">Postal code: {{ $property->postal_code }}</p>
+                                            @endif
                                         </div>
                                     </div>
                                 </td>

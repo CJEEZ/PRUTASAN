@@ -36,6 +36,15 @@ class SellerApprovalController extends Controller
             return redirect()->route('home')->with('error', 'Only sellers can access this page.');
         }
 
+        if ($user->seller_status === 'approved') {
+            return redirect()->route('seller.dashboard');
+        }
+
+        if ($user->seller_status === 'pending' && $user->seller_request_date) {
+            return redirect()->route('seller.approval.show')
+                ->with('warning', 'Your seller application is already waiting for admin approval.');
+        }
+
         // Validate the request
         $validated = $request->validate([
             'shop_name' => 'required|string|max:100',
@@ -65,10 +74,12 @@ class SellerApprovalController extends Controller
             'shop_description' => $validated['shop_description'],
             'permit_letter_path' => $validated['permit_letter_path'] ?? $user->permit_letter_path,
             'seller_status' => 'pending',
+            'seller_rejection_reason' => null,
             'seller_request_date' => now(),
+            'is_approved' => false,
         ]);
 
         return redirect()->route('seller.approval.show')
-            ->with('success', 'Your seller approval request has been submitted. Please wait for admin review.');
+            ->with('success', 'Your seller application has been submitted and is waiting for admin approval.');
     }
 }

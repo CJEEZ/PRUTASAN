@@ -5,8 +5,8 @@
     <div class="mx-auto max-w-7xl">
         <!-- Header -->
         <div class="mb-5">
-            <h1 class="mb-1 text-2xl font-bold text-gray-900">Seller Management</h1>
-            <p class="text-sm text-gray-600">View and manage all sellers</p>
+            <h1 class="mb-1 text-2xl font-bold text-gray-900">Seller Applications</h1>
+            <p class="text-sm text-gray-600">View and manage sellers who submitted an application</p>
         </div>
 
         <!-- Search and Filter -->
@@ -61,7 +61,7 @@
         <div class="scrollbar-on-interaction mb-3 overflow-x-auto pb-1">
             <div class="flex min-w-max gap-2">
             <div class="w-40 flex-none bg-white rounded-lg shadow-md p-2">
-                <p class="text-xs font-medium text-gray-500">Total Sellers</p>
+                <p class="text-xs font-medium text-gray-500">Applicants</p>
                 <p class="mt-1 text-xl font-bold text-gray-900">{{ $totalSellers }}</p>
             </div>
             <div class="w-40 flex-none bg-white rounded-lg shadow-md p-2">
@@ -146,7 +146,7 @@
                                             </span>
                                         @endif
                                     </td>
-                                    <td class="px-3 py-2 text-xs text-gray-600">{{ $seller->created_at->format('M d, Y') }}</td>
+                                    <td class="px-3 py-2 text-xs text-gray-600">{{ $seller->created_at->copy()->setTimezone('Asia/Manila')->format('M d, Y') }}</td>
                                     <td class="px-3 py-2 text-center">
                                         <div class="flex justify-center gap-2">
                                             <a href="{{ route('admin.sellers.show', $seller) }}"

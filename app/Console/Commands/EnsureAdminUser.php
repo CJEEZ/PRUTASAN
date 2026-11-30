@@ -8,15 +8,16 @@ use Illuminate\Support\Facades\Hash;
 
 class EnsureAdminUser extends Command
 {
-    protected $signature = 'admin:ensure';
+    protected $signature = 'admin:ensure {--reset-password : Explicitly replace the canonical admin password}';
 
     protected $description = 'Create the canonical admin account when it is missing';
 
     public function handle(): int
     {
-        $email = env('ADMIN_EMAIL', 'admin@fruitexpress.com');
-        $password = env('ADMIN_PASSWORD');
-        $admin = User::withTrashed()->where('email', $email)->first();
+        $email = strtolower(trim((string) config('admin.email')));
+        $admin = User::withTrashed()
+            ->whereRaw('LOWER(email) = ?', [$email])
+            ->first();
 
         if ($admin?->isAdmin()) {
             if ($admin->trashed()) {
@@ -24,11 +25,20 @@ class EnsureAdminUser extends Command
                 $this->info('Canonical admin account restored.');
             }
 
-            if (is_string($password) && strlen($password) >= 12 && ! Hash::check($password, $admin->password)) {
-                $admin->update(['password' => Hash::make($password)]);
-                $this->info('Canonical admin password synchronized.');
-            } else {
-                $this->info('Canonical admin already exists.');
+            if ($this->option('reset-password')) {
+                $password = $this->resolvePassword();
+                if ($password === null) {
+                    return self::FAILURE;
+                }
+
+                if (! Hash::check($password, $admin->password)) {
+                    $admin->update(['password' => Hash::make($password)]);
+                    $this->info('Canonical admin password reset.');
+                } else {
+                    $this->info('Canonical admin password is already current.');
+                }
+            } elseif (! $admin->trashed()) {
+                $this->info("Canonical admin account {$email} already exists; its password was left unchanged.");
             }
 
             return self::SUCCESS;
@@ -39,13 +49,13 @@ class EnsureAdminUser extends Command
             return self::FAILURE;
         }
 
-        if (! is_string($password) || strlen($password) < 12) {
-            $this->warn('ADMIN_PASSWORD is missing or too short; skipping admin creation. Configure it in the hosting environment to create the canonical admin.');
-            return self::SUCCESS;
+        $password = $this->resolvePassword();
+        if ($password === null) {
+            return self::FAILURE;
         }
 
         User::create([
-            'name' => env('ADMIN_NAME', 'Admin User'),
+            'name' => config('admin.name', 'Admin User'),
             'email' => $email,
             'password' => Hash::make($password),
             'role' => 'admin',
@@ -54,5 +64,33 @@ class EnsureAdminUser extends Command
 
         $this->info('Canonical admin account created.');
         return self::SUCCESS;
+    }
+
+    private function resolvePassword(): ?string
+    {
+        $password = config('admin.password');
+        if (is_string($password) && strlen($password) >= 12) {
+            return $password;
+        }
+
+        if ($this->input->isInteractive()) {
+            $password = $this->secret('Admin password (at least 12 characters)');
+            $confirmation = $this->secret('Confirm admin password');
+
+            if (! is_string($password) || strlen($password) < 12) {
+                $this->error('The admin password must be at least 12 characters.');
+                return null;
+            }
+
+            if (! hash_equals($password, (string) $confirmation)) {
+                $this->error('The admin passwords do not match.');
+                return null;
+            }
+
+            return $password;
+        }
+
+        $this->error('Set ADMIN_PASSWORD to at least 12 characters, or run this command interactively to enter it securely.');
+        return null;
     }
 }

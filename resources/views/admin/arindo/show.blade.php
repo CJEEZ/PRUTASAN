@@ -45,6 +45,7 @@
                 <h2 class="text-lg font-semibold text-gray-900 mb-3">Property & Harvest Details</h2>
                 <div class="grid grid-cols-1 gap-3 text-sm text-gray-700">
                     <div><span class="font-medium">Location:</span> {{ $product->location ?? 'N/A' }}</div>
+                    <div><span class="font-medium">Postal Code:</span> {{ $product->postal_code ?? 'N/A' }}</div>
                     <div><span class="font-medium">Coordinate / Map Pin:</span> {{ $product->map_location ?? 'N/A' }}</div>
                     <div><span class="font-medium">Yield Description:</span> {{ $product->crop_yield_description ?? 'N/A' }}</div>
                     <div><span class="font-medium">Expiration Date:</span> {{ $product->expiration_date ? $product->expiration_date->format('M d, Y') : 'N/A' }}</div>

@@ -20,12 +20,12 @@
 
         <!-- Status Banner with LIVE Badge for "To Receive" -->
         <div class="bg-gradient-to-r from-{{ $statusInfo['color'] }}-50 to-{{ $statusInfo['color'] }}-100 border border-{{ $statusInfo['color'] }}-200 rounded-lg p-6 mb-8 {{ in_array($order->status, ['to_receive', 'out_for_delivery']) ? 'shadow-lg' : '' }}">
-            <div class="flex items-center justify-between">
+            <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                     <div class="flex items-center gap-3 mb-2">
-                        <i class="fas fa-{{ $statusInfo['icon'] }} text-{{ $statusInfo['color'] }}-600 text-2xl"></i>
+                        <i class="fas fa-{{ $statusInfo['icon'] }} text-{{ $statusInfo['color'] }}-600 text-xl sm:text-2xl"></i>
                         <div>
-                            <h2 class="text-2xl font-bold text-{{ $statusInfo['color'] }}-900">{{ $statusInfo['label'] }}</h2>
+                            <h2 class="text-xl font-bold text-{{ $statusInfo['color'] }}-900 sm:text-2xl">{{ $statusInfo['label'] }}</h2>
                             @if(in_array($order->status, ['to_receive', 'out_for_delivery']))
                                 <div class="flex items-center gap-2 mt-1">
                                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-sm font-medium bg-red-500 text-white">
@@ -38,53 +38,60 @@
                     </div>
                     <p class="text-{{ $statusInfo['color'] }}-700">{{ $statusInfo['description'] }}</p>
                 </div>
-                <div class="text-right">
+                <div class="text-left sm:text-right">
                     <p class="text-sm text-{{ $statusInfo['color'] }}-600 mb-1">Order Date</p>
-                    <p class="text-lg font-semibold text-{{ $statusInfo['color'] }}-900">{{ $order->created_at->format('M d, Y') }}</p>
+                    <p class="text-base font-semibold text-{{ $statusInfo['color'] }}-900 sm:text-lg">{{ $order->created_at->copy()->setTimezone('Asia/Manila')->format('M d, Y') }}</p>
                 </div>
             </div>
         </div>
 
+        <div class="grid grid-cols-1 gap-4 sm:gap-6 {{ $hasLocation || $hasDriverLocation || !empty($fullAddress) ? 'lg:grid-cols-12' : 'lg:grid-cols-1' }} lg:items-start">
         <!-- Live Map -->
         @if($hasLocation || $hasDriverLocation || !empty($fullAddress))
-            <div class="bg-white rounded-lg shadow-sm border border-gray-100 p-6 mb-8">
-                <div class="flex items-center justify-between mb-4">
-                    <h3 class="text-2xl font-bold text-gray-900 flex items-center gap-2">
+            <section class="relative isolate z-0 order-1 min-w-0 rounded-xl border border-gray-100 bg-white p-3 shadow-sm sm:p-5 lg:order-2 lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:self-start lg:p-5">
+                <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <h3 class="flex items-center gap-2 text-xl font-bold text-gray-900 sm:text-2xl">
                         <i class="fas fa-map-location-dot text-red-600"></i>
                         Live Order Location
                     </h3>
                     @if($hasDriverLocation || in_array($order->status, ['to_receive', 'out_for_delivery', 'shipped', 'in_transit']))
-                        <span class="px-3 py-1 bg-red-500 text-white text-sm font-semibold rounded-full animate-pulse">
+                        <span class="inline-flex max-w-full items-center self-start rounded-full bg-red-500 px-3 py-1 text-xs font-semibold text-white animate-pulse sm:text-sm">
                             Updating in Real-Time
                         </span>
                     @endif
                 </div>
-                <div id="liveTrackingMap" class="w-full h-96 rounded-lg border border-gray-200"></div>
+                <div
+                    id="liveTrackingMap"
+                    class="h-[clamp(18rem,52vh,34rem)] min-h-72 w-full max-w-full overflow-hidden rounded-xl border border-gray-200 bg-gray-100 sm:h-[clamp(24rem,60vh,38rem)] sm:min-h-96 lg:h-[clamp(20rem,55vh,36rem)] lg:min-h-80"
+                    role="region"
+                    aria-label="Live map showing the rider and delivery destination"
+                    tabindex="0"
+                ></div>
                 @unless($hasLocation)
-                    <p class="mt-2 text-sm text-amber-700">The delivery destination has not been mapped yet. The rider's shared location will still be shown.</p>
+                    <p class="mt-2 text-sm text-amber-700">The delivery destination could not be mapped within Oriental Mindoro. The map remains focused on the service area.</p>
                 @endunless
 
-                <div class="mt-4 flex flex-wrap items-center gap-3">
+                <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
                     <a
                         id="deliveryDirectionsLink"
                         href="https://www.google.com/maps/dir/?api=1&destination={{ rawurlencode($hasLocation ? $order->latitude . ',' . $order->longitude : $fullAddress) }}&travelmode=driving"
                         target="_blank"
                         rel="noopener noreferrer"
-                        class="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 font-semibold text-white transition hover:bg-emerald-800"
+                        class="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-center font-semibold text-white transition hover:bg-emerald-800 sm:w-auto"
                     >
                         <i class="fas fa-diamond-turn-right"></i>
                         Get delivery directions
                     </a>
-                    <span class="text-sm text-gray-600">Opens turn-by-turn directions to the customer's delivery address in Google Maps.</span>
+                    <span class="text-sm leading-5 text-gray-600">Opens turn-by-turn directions to the customer's delivery address in Google Maps.</span>
                 </div>
 
-                <div class="mt-3 text-sm text-gray-600 flex items-center gap-4">
-                    <div class="inline-flex items-center px-3 py-1 bg-gray-50 border border-gray-200 rounded">
+                <div class="mt-3 flex flex-col gap-2 text-sm text-gray-600 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+                    <div class="inline-flex max-w-full items-center self-start rounded border border-gray-200 bg-gray-50 px-3 py-1">
                         <strong class="mr-2">Map:</strong>
                         <span class="text-green-700">{{ config('services.mapbox.public_access_token') ? 'Mapbox' : 'OpenStreetMap' }}</span>
                     </div>
 
-                    <div class="inline-flex items-center px-3 py-1 bg-gray-50 border border-gray-200 rounded">
+                    <div class="inline-flex max-w-full items-center self-start rounded border border-gray-200 bg-gray-50 px-3 py-1">
                         <strong class="mr-2">Live updates:</strong>
                         @if(env('BROADCAST_CONNECTION') === 'reverb')
                             <span class="text-green-700">Enabled (Reverb)</span>
@@ -93,62 +100,63 @@
                         @endif
                     </div>
 
-                    <a href="/docs/tracking-setup" class="ml-auto text-sm text-blue-600 hover:underline">Setup instructions</a>
+                    <a href="/docs/tracking-setup" class="text-sm text-blue-600 hover:underline sm:ml-auto">Setup instructions</a>
                 </div>
 
-                @if($hasDriverLocation || $latestDriverLocation)
-                    <div class="mt-4 rounded-lg border border-red-100 bg-red-50 p-4 text-sm text-red-900">
+                @if($hasDriverLocation)
+                        <div class="mt-4 rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-900 sm:p-4">
                         <p class="font-semibold"><i class="fas fa-location-dot mr-2"></i>Rider's last reported location</p>
                         <p class="mt-1">{{ $order->current_location ?: 'GPS location available' }}</p>
                         <p id="driverLocationFreshness" class="mt-1 text-xs text-red-700">Last GPS update: {{ $order->driver_location_updated_at?->diffForHumans() ?? 'from tracking history' }}</p>
                     </div>
                 @else
-                    <div class="mt-4 rounded-lg border border-yellow-100 bg-yellow-50 p-4 text-sm text-yellow-900">
+                    <div class="mt-4 rounded-lg border border-yellow-100 bg-yellow-50 p-3 text-sm text-yellow-900 sm:p-4">
                         The rider has not shared a GPS location yet.
                     </div>
                 @endif
 
-                <div id="routeInfo" class="mt-3 text-sm text-gray-700 hidden">
+                <div id="routeInfo" class="mt-3 hidden flex-wrap items-center gap-x-2 gap-y-1 text-sm text-gray-700">
                     <strong>ETA:</strong> <span id="routeEta">—</span>
-                    <span class="mx-2">•</span>
+                    <span class="hidden sm:inline">•</span>
                     <strong>Distance:</strong> <span id="routeDistance">—</span>
+                    <span id="routeStatus" class="basis-full text-xs text-amber-700" role="status" aria-live="polite"></span>
                 </div>
 
                 @if($hasDriverLocation && in_array($order->status, ['to_receive', 'out_for_delivery']))
-                    <div class="mt-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                    <div class="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-3 sm:p-4">
                         <p class="text-sm text-blue-800">
                             <i class="fas fa-info-circle mr-2"></i>
                             <strong>Driver is on the way!</strong> Your order will arrive shortly. The location updates automatically.
                         </p>
                     </div>
                 @endif
-            </div>
+            </section>
         @endif
 
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="order-2 min-w-0 grid grid-cols-1 gap-4 sm:gap-6 lg:order-1 lg:col-start-1 lg:row-start-1 {{ $hasLocation || $hasDriverLocation || !empty($fullAddress) ? 'lg:col-span-8 lg:grid-cols-3' : 'lg:col-span-1 lg:grid-cols-1' }}">
             <!-- Main Content -->
-            <div class="lg:col-span-2 space-y-6">
+            <div class="min-w-0 space-y-4 sm:space-y-6 {{ $hasLocation || $hasDriverLocation || !empty($fullAddress) ? 'lg:col-span-2' : 'lg:col-span-1' }}">
                 <!-- Tracking Timeline -->
-                <div class="bg-white rounded-lg shadow-sm border border-gray-100 p-6">
-                    <h3 class="text-xl font-bold text-gray-900 mb-6">Tracking Timeline</h3>
+                <div class="rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6">
+                    <h3 class="mb-5 text-lg font-bold text-gray-900 sm:mb-6 sm:text-xl">Tracking Timeline</h3>
 
                     <div class="relative">
                         <!-- Timeline Line -->
-                        <div class="absolute left-6 top-0 bottom-0 w-0.5 bg-gray-200"></div>
+                        <div class="absolute left-7 top-0 bottom-0 w-0.5 bg-gray-200"></div>
 
                         <!-- Timeline Items -->
                         <div class="space-y-6">
                             @foreach($timeline as $index => $event)
-                                <div class="relative pl-20">
+                                <article class="relative min-w-0 pl-16 sm:pl-20" data-tracking-event>
                                     <!-- Timeline Dot -->
-                                    <div class="absolute left-0 top-0 w-14 h-14 rounded-full flex items-center justify-center" style="background-color: {{ $event['completed'] ? '#10b981' : '#e5e7eb' }}; left: -1rem;">
+                                    <div class="absolute left-0 top-0 flex h-14 w-14 items-center justify-center rounded-full" style="background-color: {{ $event['completed'] ? '#10b981' : '#e5e7eb' }};">
                                         <i class="fas fa-{{ $event['icon'] }} text-white text-lg"></i>
                                     </div>
 
                                     <!-- Content -->
-                                    <div class="bg-gray-50 rounded-lg p-4">
-                                        <div class="flex items-start justify-between">
-                                            <div>
+                                    <div class="min-w-0 rounded-lg bg-gray-50 p-3 sm:p-4">
+                                        <div class="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                                            <div class="min-w-0 break-words">
                                                 <h4 class="font-semibold text-gray-900">{{ $event['label'] }}</h4>
                                                 <p class="text-sm text-gray-600 mt-1">{{ $event['description'] }}</p>
 
@@ -168,27 +176,27 @@
                                                 @endif
                                             </div>
                                             @if($event['timestamp'])
-                                                <div class="text-right flex-shrink-0">
+                                                <div class="flex shrink-0 gap-2 text-left sm:block sm:text-right">
                                                     <p class="text-sm font-medium text-gray-900">{{ \Carbon\Carbon::parse($event['timestamp'])->format('M d') }}</p>
                                                     <p class="text-xs text-gray-500">{{ \Carbon\Carbon::parse($event['timestamp'])->format('H:i') }}</p>
                                                 </div>
                                             @endif
                                         </div>
                                     </div>
-                                </div>
+                                </article>
                             @endforeach
                         </div>
                     </div>
                 </div>
 
                 <!-- Items List -->
-                <div class="bg-white rounded-lg shadow-sm border border-gray-100 p-6">
-                    <h3 class="text-xl font-bold text-gray-900 mb-4">Order Items</h3>
+                <div class="rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6">
+                    <h3 class="mb-4 text-lg font-bold text-gray-900 sm:text-xl">Order Items</h3>
 
                     <div class="space-y-3">
                         @foreach($order->items as $item)
-                            <div class="flex items-center justify-between py-3 border-b border-gray-100 last:border-b-0">
-                                <div class="flex items-center gap-3">
+                            <div class="flex min-w-0 items-center justify-between gap-3 border-b border-gray-100 py-3 last:border-b-0">
+                                <div class="flex min-w-0 items-center gap-3">
                                     @if($item->product && $item->product->image_url)
                                         <img src="{{ $item->product->image_url }}" alt="{{ $item->product->name }}" class="w-12 h-12 rounded object-cover">
                                     @else
@@ -196,12 +204,12 @@
                                             <i class="fas fa-box text-gray-300"></i>
                                         </div>
                                     @endif
-                                    <div>
-                                        <p class="font-medium text-gray-900">{{ $item->product->name ?? 'Item' }}</p>
+                                    <div class="min-w-0">
+                                        <p class="break-words font-medium text-gray-900">{{ $item->product->name ?? 'Item' }}</p>
                                         <p class="text-sm text-gray-600">Qty: {{ $item->quantity }}</p>
                                     </div>
                                 </div>
-                                <div class="text-right">
+                                <div class="shrink-0 text-right">
                                     <p class="font-semibold text-gray-900">₱{{ number_format($item->subtotal, 2) }}</p>
                                 </div>
                             </div>
@@ -230,10 +238,10 @@
             </div>
 
             <!-- Sidebar -->
-            <div class="space-y-6">
+            <div class="min-w-0 space-y-4 sm:space-y-6">
                 <!-- Shipment Info -->
                 @if($shipment)
-                    <div class="bg-white rounded-lg shadow-sm border border-gray-100 p-6">
+                    <div class="min-w-0 rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6">
                         <h3 class="text-lg font-bold text-gray-900 mb-4">Shipment Details</h3>
 
                         <div class="space-y-3">
@@ -245,7 +253,7 @@
                             <div>
                                 <p class="text-xs font-semibold text-gray-500 uppercase">Tracking Number</p>
                                 <div class="flex items-center gap-2 mt-1">
-                                    <code class="bg-gray-100 text-gray-900 px-3 py-2 rounded text-sm font-mono">{{ $shipment->tracking_number }}</code>
+                                    <code class="min-w-0 break-all rounded bg-gray-100 px-3 py-2 text-sm font-mono text-gray-900">{{ $shipment->tracking_number }}</code>
                                     <button class="text-gray-500 hover:text-gray-700" onclick="copyToClipboard('{{ $shipment->tracking_number }}')">
                                         <i class="fas fa-copy"></i>
                                     </button>
@@ -271,7 +279,7 @@
                 @endif
 
                 <!-- Delivery Address -->
-                <div class="bg-white rounded-lg shadow-sm border border-gray-100 p-6">
+                <div class="min-w-0 rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6">
                     <h3 class="text-lg font-bold text-gray-900 mb-4">Delivery Address</h3>
 
                     <div class="space-y-2">
@@ -286,7 +294,7 @@
                 </div>
 
                 <!-- Payment Info -->
-                <div class="bg-white rounded-lg shadow-sm border border-gray-100 p-6">
+                <div class="min-w-0 rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6">
                     <h3 class="text-lg font-bold text-gray-900 mb-4">Payment Information</h3>
 
                     <div class="space-y-3">
@@ -365,12 +373,13 @@
     let L_customerMarker = null;
     let L_destinationMarker = null;
     let L_liveRoute = null;
-    let L_trackingLine = null;
     const fallbackOrderAddress = @json($fullAddress ?? '');
     const mapboxPublicToken = @json(config('services.mapbox.public_access_token'));
+    const mapBounds = @json($mapBounds);
+    const regionCenter = mapBounds.center;
     const storedDestination = {
-        lat: @json($order->latitude),
-        lng: @json($order->longitude),
+        lat: @json($destinationLatitude),
+        lng: @json($destinationLongitude),
     };
     const storedRiderLocation = {
         lat: @json($driverLatitude),
@@ -387,12 +396,21 @@
         });
     }
 
+    function isWithinMapBounds(position) {
+        if (!position || position.lat === null || position.lat === undefined
+            || position.lng === null || position.lng === undefined) {
+            return false;
+        }
+
+        const lat = Number(position.lat);
+        const lng = Number(position.lng);
+        return Number.isFinite(lat) && Number.isFinite(lng)
+            && lat >= mapBounds.south && lat <= mapBounds.north
+            && lng >= mapBounds.west && lng <= mapBounds.east;
+    }
+
     function resolveMapCenter(callback) {
-        if (storedDestination.lat !== null && storedDestination.lng !== null
-            && Number.isFinite(Number(storedDestination.lat))
-            && Number.isFinite(Number(storedDestination.lng))
-            && Math.abs(Number(storedDestination.lat)) <= 90
-            && Math.abs(Number(storedDestination.lng)) <= 180) {
+        if (isWithinMapBounds(storedDestination)) {
             callback({
                 lat: Number(storedDestination.lat),
                 lng: Number(storedDestination.lng),
@@ -400,11 +418,7 @@
             return;
         }
 
-        if (storedRiderLocation.lat !== null && storedRiderLocation.lng !== null
-            && Number.isFinite(Number(storedRiderLocation.lat))
-            && Number.isFinite(Number(storedRiderLocation.lng))
-            && Math.abs(Number(storedRiderLocation.lat)) <= 90
-            && Math.abs(Number(storedRiderLocation.lng)) <= 180) {
+        if (isWithinMapBounds(storedRiderLocation)) {
             callback({
                 lat: Number(storedRiderLocation.lat),
                 lng: Number(storedRiderLocation.lng),
@@ -412,7 +426,7 @@
             return;
         }
 
-        callback(null);
+        callback({ lat: regionCenter.lat, lng: regionCenter.lng });
     }
 
     function updateDeliveryDirectionsOrigin(position) {
@@ -453,6 +467,10 @@
     }
 
     function getDestinationPosition() {
+        if (!isWithinMapBounds(storedDestination)) {
+            return null;
+        }
+
         return {
             lat: Number(storedDestination.lat),
             lng: Number(storedDestination.lng),
@@ -487,7 +505,12 @@
 
         markers.forEach(marker => {
             if (marker) {
-                bounds.extend(marker.getPosition());
+                const position = marker.getPosition();
+                if (!position || !isWithinMapBounds({ lat: position.lat(), lng: position.lng() })) {
+                    return;
+                }
+
+                bounds.extend(position);
                 hasMarker = true;
             }
         });
@@ -509,27 +532,41 @@
 
             liveMap = new google.maps.Map(liveMapElement, {
                 center,
-                zoom: 14,
+                zoom: isWithinMapBounds(storedDestination) || isWithinMapBounds(storedRiderLocation) ? 14 : 10,
+                gestureHandling: 'cooperative',
                 mapTypeControl: false,
                 streetViewControl: false,
                 fullscreenControl: false,
+                minZoom: 9,
+                maxZoom: 18,
+                restriction: {
+                    latLngBounds: {
+                        north: mapBounds.north,
+                        south: mapBounds.south,
+                        east: mapBounds.east,
+                        west: mapBounds.west,
+                    },
+                    strictBounds: true,
+                },
             });
 
             const destinationPosition = getDestinationPosition();
-            destinationMarker = createMarker(
-                destinationPosition,
-                liveMap,
-                'Delivery Destination',
-                'https://maps.google.com/mapfiles/ms/icons/green-dot.png'
-            );
+            if (destinationPosition) {
+                destinationMarker = createMarker(
+                    destinationPosition,
+                    liveMap,
+                    'Delivery Destination',
+                    'https://maps.google.com/mapfiles/ms/icons/green-dot.png'
+                );
 
-            new google.maps.InfoWindow({
-                content: '<strong>Delivery Destination</strong><br>' + @json($fullAddress)
-            }).open(liveMap, destinationMarker);
+                new google.maps.InfoWindow({
+                    content: '<strong>Delivery Destination</strong><br>' + @json($fullAddress)
+                }).open(liveMap, destinationMarker);
+            }
 
             @if($hasLocation)
                 customerMarker = createMarker(
-                    { lat: parseFloat('{{ $order->latitude }}'), lng: parseFloat('{{ $order->longitude }}') },
+                    { lat: parseFloat('{{ $destinationLatitude }}'), lng: parseFloat('{{ $destinationLongitude }}') },
                     liveMap,
                     'Delivery Address',
                     'https://maps.google.com/mapfiles/ms/icons/blue-dot.png'
@@ -589,29 +626,43 @@
 
             staticMap = new google.maps.Map(trackingMapElement, {
                 center,
-                zoom: 13,
+                zoom: isWithinMapBounds(storedDestination) || isWithinMapBounds(storedRiderLocation) ? 14 : 10,
                 mapTypeControl: false,
                 streetViewControl: false,
                 fullscreenControl: false,
+                minZoom: 9,
+                maxZoom: 18,
+                restriction: {
+                    latLngBounds: {
+                        north: mapBounds.north,
+                        south: mapBounds.south,
+                        east: mapBounds.east,
+                        west: mapBounds.west,
+                    },
+                    strictBounds: true,
+                },
             });
 
             const destinationPosition = getDestinationPosition();
-            const staticDestinationMarker = createMarker(
-                destinationPosition,
-                staticMap,
-                'Delivery Destination',
-                'https://maps.google.com/mapfiles/ms/icons/green-dot.png'
-            );
+            let staticDestinationMarker = null;
+            if (destinationPosition) {
+                staticDestinationMarker = createMarker(
+                    destinationPosition,
+                    staticMap,
+                    'Delivery Destination',
+                    'https://maps.google.com/mapfiles/ms/icons/green-dot.png'
+                );
 
-            new google.maps.InfoWindow({
-                content: '<strong>Delivery Destination</strong><br>' + @json($fullAddress)
-            }).open(staticMap, staticDestinationMarker);
+                new google.maps.InfoWindow({
+                    content: '<strong>Delivery Destination</strong><br>' + @json($fullAddress)
+                }).open(staticMap, staticDestinationMarker);
+            }
 
             let staticCustomerMarker = null;
             let staticDriverMarker = null;
             if ({{ $hasLocation ? 'true' : 'false' }}) {
                 staticCustomerMarker = createMarker(
-                    { lat: parseFloat('{{ $order->latitude }}'), lng: parseFloat('{{ $order->longitude }}') },
+                    { lat: parseFloat('{{ $destinationLatitude }}'), lng: parseFloat('{{ $destinationLongitude }}') },
                     staticMap,
                     'Delivery Address',
                     'https://maps.google.com/mapfiles/ms/icons/blue-dot.png'
@@ -642,7 +693,7 @@
                         lat: Number(data.driver_latitude),
                         lng: Number(data.driver_longitude),
                     };
-                    if (!Number.isFinite(newPosition.lat) || !Number.isFinite(newPosition.lng)) return;
+                    if (!isWithinMapBounds(newPosition)) return;
                     storedRiderLocation.lat = newPosition.lat;
                     storedRiderLocation.lng = newPosition.lng;
                     updateDeliveryDirectionsOrigin(newPosition);
@@ -691,7 +742,7 @@
             lat: Number(payload.driver_latitude),
             lng: Number(payload.driver_longitude),
         };
-        if (!Number.isFinite(position.lat) || !Number.isFinite(position.lng)) return;
+        if (!isWithinMapBounds(position)) return;
 
         storedRiderLocation.lat = position.lat;
         storedRiderLocation.lng = position.lng;
@@ -737,7 +788,7 @@
     }
 
     function updateDriverMarker(position) {
-        if (!liveMap) {
+        if (!liveMap || !isWithinMapBounds(position)) {
             return;
         }
 
@@ -827,9 +878,20 @@
         }
 
         resolveMapCenter((center) => {
-            const mapCenter = center || { lat: 12.8797, lng: 121.7740 };
+            const mapCenter = center;
+            const hasSpecificCenter = isWithinMapBounds(storedDestination) || isWithinMapBounds(storedRiderLocation);
+            const bounds = L.latLngBounds(
+                [mapBounds.south, mapBounds.west],
+                [mapBounds.north, mapBounds.east]
+            );
 
-            L_liveMap = L.map(liveEl).setView([mapCenter.lat, mapCenter.lng], center ? 14 : 6);
+            L_liveMap = L.map(liveEl, {
+                scrollWheelZoom: false,
+                minZoom: 9,
+                maxZoom: 18,
+                maxBounds: bounds,
+                maxBoundsViscosity: 1,
+            }).setView([mapCenter.lat, mapCenter.lng], hasSpecificCenter ? 14 : 10);
             const tileUrl = mapboxPublicToken
                 ? 'https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/256/{z}/{x}/{y}?access_token=' + encodeURIComponent(mapboxPublicToken)
                 : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
@@ -843,7 +905,7 @@
 
             const destinationPopup = document.createElement('div');
             destinationPopup.textContent = fallbackOrderAddress || 'Delivery destination';
-            if (storedDestination.lat !== null && storedDestination.lng !== null) {
+            if (isWithinMapBounds(storedDestination)) {
                 L_destinationMarker = L.circleMarker([Number(storedDestination.lat), Number(storedDestination.lng)], {
                     radius: 10,
                     color: '#ffffff',
@@ -861,9 +923,20 @@
                 fitLeafletMapToMarkers();
             }
 
-            setTimeout(function () {
-                L_liveMap.invalidateSize();
-            }, 100);
+            const refreshMapLayout = () => {
+                if (!L_liveMap) return;
+                L_liveMap.invalidateSize({ pan: false });
+                fitLeafletMapToMarkers();
+            };
+
+            if ('ResizeObserver' in window) {
+                const mapResizeObserver = new ResizeObserver(refreshMapLayout);
+                mapResizeObserver.observe(liveEl);
+            } else {
+                window.addEventListener('resize', refreshMapLayout, { passive: true });
+            }
+
+            setTimeout(refreshMapLayout, 150);
         });
     }
 
@@ -871,8 +944,13 @@
         if (!L_liveMap) return;
 
         const markers = [];
-        if (L_destinationMarker) markers.push(L_destinationMarker);
-        if (L_driverMarker) markers.push(L_driverMarker);
+        [L_destinationMarker, L_driverMarker].forEach(marker => {
+            if (!marker) return;
+            const position = marker.getLatLng();
+            if (isWithinMapBounds({ lat: position.lat, lng: position.lng })) {
+                markers.push(marker);
+            }
+        });
         if (markers.length === 0) return;
         const bounds = L.latLngBounds(markers.map(marker => marker.getLatLng()));
         if (markers.length === 1) {
@@ -880,23 +958,6 @@
             return;
         }
         L_liveMap.fitBounds(bounds.pad(0.2), { maxZoom: 15 });
-    }
-
-    function updateLeafletTrackingLine() {
-        if (!L_liveMap || !L_driverMarker || !L_destinationMarker) return;
-
-        const points = [L_driverMarker.getLatLng(), L_destinationMarker.getLatLng()];
-        if (L_trackingLine) {
-            L_trackingLine.setLatLngs(points);
-        } else {
-            L_trackingLine = L.polyline(points, {
-                color: '#f97316',
-                weight: 5,
-                opacity: 0.9,
-                dashArray: '9 7',
-            }).addTo(L_liveMap);
-        }
-        L_trackingLine.bringToBack();
     }
 
     function startTrackingMap() {
@@ -912,53 +973,63 @@
     function requestLeafletRoute(originLatLng, destinationLatLng) {
         if (!originLatLng || !destinationLatLng || typeof L === 'undefined' || !L_liveMap) return;
 
-        const src = originLatLng.lng + ',' + originLatLng.lat;
-        const dst = destinationLatLng.lng + ',' + destinationLatLng.lat;
-        const url = `https://router.project-osrm.org/route/v1/driving/${src};${dst}?overview=full&geometries=geojson`;
+        const routeInfoEl = document.getElementById('routeInfo');
+        const routeStatusEl = document.getElementById('routeStatus');
+        const etaEl = document.getElementById('routeEta');
+        const distEl = document.getElementById('routeDistance');
+        if (routeInfoEl) routeInfoEl.classList.remove('hidden');
 
-        fetch(url).then(r => r.json()).then(data => {
-            if (!data || data.code !== 'Ok' || !data.routes || !data.routes.length) {
-                console.warn('OSRM route not available', data);
-                return;
+        if (L_liveRoute) {
+            L_liveMap.removeLayer(L_liveRoute);
+            L_liveRoute = null;
+        }
+
+        if (!mapboxPublicToken) {
+            if (routeStatusEl) routeStatusEl.textContent = 'Driving directions are not configured. A straight-line substitute is not shown.';
+            return;
+        }
+
+        if (routeStatusEl) routeStatusEl.textContent = 'Loading driving route...';
+        const routeRequestId = (requestLeafletRoute.requestId || 0) + 1;
+        requestLeafletRoute.requestId = routeRequestId;
+        const coordinates = [
+            `${originLatLng.lng},${originLatLng.lat}`,
+            `${destinationLatLng.lng},${destinationLatLng.lat}`,
+        ].join(';');
+        const url = `https://api.mapbox.com/directions/v5/mapbox/driving/${coordinates}?overview=full&geometries=geojson&steps=false&alternatives=false&access_token=${encodeURIComponent(mapboxPublicToken)}`;
+
+        fetch(url).then(response => {
+            if (!response.ok) throw new Error(`Route request failed (${response.status}).`);
+            return response.json();
+        }).then(data => {
+            if (routeRequestId !== requestLeafletRoute.requestId) return;
+            if (data.code !== 'Ok' || !data.routes || !data.routes.length) {
+                throw new Error('A driving route is not available for these locations.');
             }
 
             const route = data.routes[0];
-
-            if (L_liveRoute) {
-                try { L_liveMap.removeLayer(L_liveRoute); } catch (e) { /* ignore */ }
-                L_liveRoute = null;
-            }
-
             L_liveRoute = L.geoJSON(route.geometry, {
                 style: { color: '#2563eb', weight: 5, opacity: 0.9 }
             }).addTo(L_liveMap);
 
-            try {
-                const bounds = L_liveRoute.getBounds();
-                if (bounds && bounds.isValid()) L_liveMap.fitBounds(bounds.pad(0.12));
-            } catch (e) { /* ignore */ }
+            const bounds = L_liveRoute.getBounds();
+            if (bounds.isValid()) L_liveMap.fitBounds(bounds.pad(0.12), { maxZoom: 15 });
 
-            try {
-                const durationSec = route.duration || 0;
-                const distanceMeters = route.distance || 0;
-                const mins = Math.round(durationSec / 60);
-                const km = (distanceMeters / 1000).toFixed(1);
-                const etaEl = document.getElementById('routeEta');
-                const distEl = document.getElementById('routeDistance');
-                const routeInfoEl = document.getElementById('routeInfo');
-
-                if (etaEl) etaEl.textContent = (mins > 0) ? `${mins} min` : `${Math.round(durationSec)} sec`;
-                if (distEl) distEl.textContent = `${km} km`;
-                if (routeInfoEl) routeInfoEl.classList.remove('hidden');
-            } catch (e) {
-                console.warn('Failed to update Leaflet route info', e);
-            }
-        }).catch(err => console.warn('OSRM fetch error', err));
+            const mins = Math.round(route.duration / 60);
+            const km = (route.distance / 1000).toFixed(1);
+            if (etaEl) etaEl.textContent = mins > 0 ? `${mins} min` : `${Math.round(route.duration)} sec`;
+            if (distEl) distEl.textContent = `${km} km`;
+            if (routeStatusEl) routeStatusEl.textContent = 'Showing the driving route from the rider to the delivery address.';
+        }).catch(error => {
+            if (routeRequestId !== requestLeafletRoute.requestId) return;
+            if (routeStatusEl) routeStatusEl.textContent = 'The driving route could not be loaded. No straight-line route is shown.';
+            console.warn('Unable to load driving route:', error);
+        });
     }
 
     let lastLeafletRouteRequestAt = 0;
     function updateLeafletDriverMarker(position) {
-        if (!position || typeof L === 'undefined' || !L_liveMap) return;
+        if (!isWithinMapBounds(position) || typeof L === 'undefined' || !L_liveMap) return;
 
         const lat = position.lat;
         const lng = position.lng;
@@ -972,8 +1043,6 @@
                 zIndexOffset: 1000,
             }).addTo(L_liveMap).bindPopup('Rider location');
         }
-
-        updateLeafletTrackingLine();
 
         if (L_destinationMarker) {
             if (Date.now() - lastLeafletRouteRequestAt >= 30000) {

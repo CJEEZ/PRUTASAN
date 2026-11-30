@@ -15,15 +15,18 @@ class AdminSellerApprovalController extends Controller
     {
         $pendingRequests = User::where('role', 'seller')
             ->where('seller_status', 'pending')
+            ->whereNotNull('seller_request_date')
             ->orderBy('seller_request_date', 'desc')
             ->paginate(10);
 
         $approvedSellers = User::where('role', 'seller')
             ->where('seller_status', 'approved')
+            ->whereNotNull('seller_request_date')
             ->count();
 
         $rejectedRequests = User::where('role', 'seller')
             ->where('seller_status', 'rejected')
+            ->whereNotNull('seller_request_date')
             ->count();
 
         return view('admin.seller-approvals.index', compact('pendingRequests', 'approvedSellers', 'rejectedRequests'));
@@ -34,7 +37,7 @@ class AdminSellerApprovalController extends Controller
      */
     public function show(User $user)
     {
-        if ($user->role !== 'seller') {
+        if ($user->role !== 'seller' || ! $user->seller_request_date) {
             abort(404);
         }
 
@@ -46,7 +49,7 @@ class AdminSellerApprovalController extends Controller
      */
     public function approve(User $user)
     {
-        if ($user->role !== 'seller' || $user->seller_status !== 'pending') {
+        if ($user->role !== 'seller' || ! $user->seller_request_date || $user->seller_status !== 'pending') {
             return redirect(route('admin.seller-approvals.index'))
                 ->with('error', 'Cannot approve this seller request.');
         }
@@ -65,7 +68,7 @@ class AdminSellerApprovalController extends Controller
      */
     public function reject(User $user, Request $request)
     {
-        if ($user->role !== 'seller' || $user->seller_status !== 'pending') {
+        if ($user->role !== 'seller' || ! $user->seller_request_date || $user->seller_status !== 'pending') {
             return redirect(route('admin.seller-approvals.index'))
                 ->with('error', 'Cannot reject this seller request.');
         }

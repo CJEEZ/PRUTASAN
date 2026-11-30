@@ -7,10 +7,18 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use App\Models\Order;
+use App\Models\User;
+use App\Models\Withdrawal;
 use App\Models\Product;
 use App\Models\Inquiry;
 use App\Models\DriverApplication;
+use App\Models\Shipment;
+use App\Services\SellerWithdrawalBalance;
+use App\Services\SalesReportCsv;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class SellerDashboardController extends Controller
 {
@@ -137,20 +145,24 @@ class SellerDashboardController extends Controller
 
         $averageOrderValue = $totalOrders > 0 ? $totalSales / $totalOrders : 0;
 
-        // Payout history (example: last 10 payouts)
-        $payouts = [];
-        // TODO: If you have a Payout model, fetch payouts for this seller
-        // $payouts = \App\Models\Payout::where('seller_id', $sellerId)->orderBy('created_at', 'desc')->take(10)->get();
+        $payouts = Withdrawal::where('seller_id', $sellerId)->latest()->take(10)->get();
+        $withdrawableBalance = app(SellerWithdrawalBalance::class)->availableInCents($sellerId) / 100;
+        $payoutPaymentMethods = $user->paymentMethods()
+            ->availableForSellerWithdrawal()
+            ->latest()
+            ->get();
 
         // Get seller record for bank account info
         $seller = $user->seller ?? $user;
-        $payoutHistory = []; // TODO: Implement payout history retrieval
+        $payoutHistory = $payouts;
 
         return view('seller.income', compact(
             'seller',
             'totalSales',
             'payouts',
             'payoutHistory',
+            'withdrawableBalance',
+            'payoutPaymentMethods',
             'monthlySales',
             'weeklySales',
             'topProducts',
@@ -190,7 +202,9 @@ class SellerDashboardController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'price' => ['required', 'numeric', 'min:0'],
-            'stock' => ['required', 'integer', 'min:0'],
+            'stock' => $product->is_arindo
+                ? ['sometimes', 'integer', 'min:0']
+                : ['required', 'integer', 'min:0'],
             'description' => ['nullable', 'string'],
             'category_id' => ['required', 'exists:categories,id'],
             'unit' => ['required', 'string'],
@@ -201,22 +215,42 @@ class SellerDashboardController extends Controller
             'term_years' => ['nullable', 'integer', 'min:1'],
             'expiration_date' => ['nullable', 'date'],
             'location' => ['nullable', 'string', 'max:255'],
+            'postal_code' => ['nullable', 'string', 'max:20'],
             'map_location' => ['nullable', 'string', 'max:255'],
             'crop_yield_description' => ['nullable', 'string'],
             'land_photo_urls' => ['nullable', 'string'],
+            'land_photo_uploads' => ['nullable', 'array', 'max:10'],
+            'land_photo_uploads.*' => ['image', 'mimes:jpeg,png,jpg,webp', 'max:5120'],
             'soil_report_url' => ['nullable', 'url'],
+            'soil_report_file' => ['nullable', 'file', 'mimes:pdf,jpeg,jpg,png', 'max:10240'],
             'legal_document_url' => ['nullable', 'url'],
+            'legal_document_file' => ['nullable', 'file', 'mimes:pdf,jpeg,jpg,png,webp', 'max:10240'],
         ]);
         $landPhotoUrls = collect(explode("\n", $data['land_photo_urls'] ?? ''))
             ->map(fn ($line) => trim($line))
             ->filter()
-            ->values()
-            ->all();
+            ->values();
+        if ($request->boolean('is_arindo')) {
+            foreach ($request->file('land_photo_uploads', []) as $photo) {
+                $path = $photo->store('arindo/land-photos', 'public');
+                $landPhotoUrls->push(Storage::disk('public')->url($path));
+            }
+        }
 
-        $data['land_photo_urls'] = $landPhotoUrls;
+        $data['land_photo_urls'] = $landPhotoUrls->all();
+        unset($data['land_photo_uploads'], $data['soil_report_file'], $data['legal_document_file']);
+        if ($request->boolean('is_arindo') && $request->hasFile('soil_report_file')) {
+            $path = $request->file('soil_report_file')->store('arindo/soil-reports', 'public');
+            $data['soil_report_url'] = Storage::disk('public')->url($path);
+        }
+        if ($request->boolean('is_arindo') && $request->hasFile('legal_document_file')) {
+            $this->deleteStoredPublicFile($product->legal_document_url);
+            $path = $request->file('legal_document_file')->store('arindo/legal-documents', 'public');
+            $data['legal_document_url'] = Storage::disk('public')->url($path);
+        }
         unset($data['image']);
         if ($request->hasFile('image')) {
-            $this->deleteStoredProductImage($product->image_url);
+            $this->deleteStoredPublicFile($product->image_url);
             $path = $request->file('image')->store('products', 'public');
             $data['image_url'] = asset('storage/' . $path);
         }
@@ -238,18 +272,19 @@ class SellerDashboardController extends Controller
             abort(403);
         }
         $product = \App\Models\Product::where('seller_id', $user->id)->findOrFail($id);
-        $this->deleteStoredProductImage($product->image_url);
+        $this->deleteStoredPublicFile($product->image_url);
+        $this->deleteStoredPublicFile($product->legal_document_url);
         $product->delete();
         return redirect()->route('seller.products')->with('success', 'Product deleted successfully!');
     }
 
-    private function deleteStoredProductImage(?string $imageUrl): void
+    private function deleteStoredPublicFile(?string $fileUrl): void
     {
-        if (!$imageUrl) {
+        if (!$fileUrl) {
             return;
         }
 
-        $path = parse_url($imageUrl, PHP_URL_PATH);
+        $path = parse_url($fileUrl, PHP_URL_PATH);
         if (!$path || !Str::startsWith($path, '/storage/')) {
             return;
         }
@@ -324,7 +359,13 @@ class SellerDashboardController extends Controller
             ];
         }
 
-        $bankAccountLinked = false;
+        $payoutPaymentMethods = $user->paymentMethods()
+            ->availableForSellerWithdrawal()
+            ->latest()
+            ->get();
+        $payoutAccountLinked = $payoutPaymentMethods->isNotEmpty();
+        $withdrawableBalance = app(SellerWithdrawalBalance::class)->availableInCents($sellerId) / 100;
+        $withdrawalRequests = Withdrawal::where('seller_id', $sellerId)->latest()->take(5)->get();
 
         // Recent orders that include this seller's products
         $recentOrders = \App\Models\Order::whereHas('items.product', function ($q) use ($sellerId) {
@@ -412,7 +453,10 @@ class SellerDashboardController extends Controller
             'lowStockItems',
             'totalRevenueLast30Days',
             'monthlySales',
-            'bankAccountLinked',
+            'payoutAccountLinked',
+            'payoutPaymentMethods',
+            'withdrawableBalance',
+            'withdrawalRequests',
             'totalProducts',
             'categoriesCount',
             'lowStockProducts',
@@ -423,6 +467,31 @@ class SellerDashboardController extends Controller
             'paymentMethods',
             'driverApplications'
         ));
+    }
+
+    public function salesReport(Request $request)
+    {
+        $seller = Auth::user();
+        abort_unless($seller && $seller->role === 'seller', 403);
+
+        $dates = $request->validate([
+            'start_date' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'end_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:start_date', 'before_or_equal:today'],
+        ]);
+
+        $startDate = Carbon::createFromFormat('Y-m-d', $dates['start_date'])->startOfDay();
+        $endDate = Carbon::createFromFormat('Y-m-d', $dates['end_date'])->endOfDay();
+
+        $salesReport = app(SalesReportCsv::class);
+        $items = $salesReport->query($startDate, $endDate, (int) $seller->id);
+
+        $filename = \sprintf(
+            'seller-sales-%s-to-%s.csv',
+            $dates['start_date'],
+            $dates['end_date']
+        );
+
+        return $salesReport->download($items, $filename);
     }
 
     /**
@@ -440,7 +509,7 @@ class SellerDashboardController extends Controller
 
         $orders = \App\Models\Order::whereHas('items.product', function ($q) use ($sellerId) {
             $q->where('seller_id', $sellerId);
-        })->with(['shipment.driver'])->orderBy('created_at', 'desc')->paginate(20);
+        })->with(['shipment.driver.latestDriverApplication'])->orderBy('created_at', 'desc')->paginate(20);
 
         return view('seller.orders', compact('orders'));
     }
@@ -457,7 +526,7 @@ class SellerDashboardController extends Controller
         $sellerId = $user->id;
         $order = \App\Models\Order::whereHas('items.product', function ($q) use ($sellerId) {
             $q->where('seller_id', $sellerId);
-        })->with(['items.product', 'shipment.driver'])->findOrFail($id);
+        })->with(['items.product', 'shipment.driver.latestDriverApplication'])->findOrFail($id);
         return view('seller.order_detail', compact('order'));
     }
 
@@ -466,26 +535,64 @@ class SellerDashboardController extends Controller
         $user = Auth::user();
         abort_unless($user && $user->role === 'seller', 403);
 
-        $data = $request->validate([
-            'status' => ['required', 'in:pending,preparing,ready_for_pickup,cancelled'],
-        ]);
-        $order = \App\Models\Order::whereHas('items.product', function ($query) use ($user) {
+        $order = Order::whereHas('items.product', function ($query) use ($user) {
             $query->where('seller_id', $user->id);
-        })->with('shipment')->findOrFail($id);
+        })->with('shipment.driver.latestDriverApplication')->findOrFail($id);
 
         if (! $order->canSellerUpdateStatus()) {
-            return back()->with('error', 'This order has been handed to the rider. Delivery status is read-only for the seller.');
+            return back()->with('error', 'This order is closed and can no longer be updated.');
         }
 
-        $order->update(['status' => $data['status']]);
-        if ($order->shipment) {
-            $order->shipment->update([
-                'status' => $data['status'] === 'ready_for_pickup' ? 'ready_for_pickup' : $data['status'],
-            ]);
-        }
+        $statusRule = $order->isFarmPickup()
+            ? 'in:pending,preparing,ready_for_pickup,delivered,cancelled'
+            : 'in:pending,preparing,ready_for_pickup,shipped,in_transit,out_for_delivery,delivered,cancelled';
+        $data = $request->validate([
+            'status' => ['required', $statusRule],
+            'tracking_number' => ['nullable', 'string', 'max:255'],
+            'carrier' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        DB::transaction(function () use ($order, $data): void {
+            $order->update(['status' => $data['status']]);
+
+            $shipmentStatuses = ['ready_for_pickup', 'shipped', 'in_transit', 'out_for_delivery', 'delivered'];
+            if (! $order->isFarmPickup() && ($order->shipment || in_array($data['status'], $shipmentStatuses, true) || filled($data['tracking_number'] ?? null))) {
+                $shipment = $order->shipment ?? new Shipment(['order_id' => $order->id]);
+
+                if (filled($data['tracking_number'] ?? null)) {
+                    $shipment->tracking_number = $data['tracking_number'];
+                }
+
+                $riderVehicleType = $order->shipment?->driver?->latestDriverApplication?->vehicle_type_label;
+                if (filled($data['carrier'] ?? null)) {
+                    $shipment->carrier = $data['carrier'];
+                } elseif (filled($riderVehicleType)) {
+                    $shipment->carrier = $riderVehicleType;
+                }
+
+                $shipment->status = $data['status'];
+                if (
+                    $data['status'] === 'delivered'
+                    && $shipment->driver_id !== null
+                    && $shipment->driver_commission_amount !== null
+                    && $shipment->driver_commission_earned_at === null
+                ) {
+                    $shipment->driver_commission_earned_at = now();
+                }
+                if (in_array($data['status'], $shipmentStatuses, true) && ! $shipment->shipped_at) {
+                    $shipment->shipped_at = now();
+                }
+
+                $shipment->save();
+            }
+        });
 
         $statusLabel = match ($data['status']) {
-            'ready_for_pickup' => 'Ready to pick-up / To ship',
+            'ready_for_pickup' => $order->isFarmPickup() ? 'Ready for Farm Pickup' : 'Ready to Ship',
+            'shipped' => 'Shipped',
+            'in_transit' => 'In Transit',
+            'out_for_delivery' => 'Out for Delivery',
+            'delivered' => $order->isFarmPickup() ? 'Picked Up by Customer' : 'Delivered',
             'preparing' => 'Preparing',
             'cancelled' => 'Cancelled',
             default => 'Pending',
@@ -498,12 +605,9 @@ class SellerDashboardController extends Controller
             'order_id' => $order->id,
         ]);
 
-        return back()->with('success', 'Order action status updated to ' . $statusLabel . '.');
+        return back()->with('success', 'Order status updated to ' . $statusLabel . '. The customer has been notified.');
     }
 
-    /**
-     * Placeholder withdraw handler.
-     */
     public function withdraw(Request $request)
     {
         $user = Auth::user();
@@ -512,10 +616,82 @@ class SellerDashboardController extends Controller
             abort(403);
         }
 
-        // In a full implementation we'd create a Withdrawal/Transaction record,
-        // validate available balance, and queue payout processing.
+        $validated = $request->validate([
+            'amount' => ['required', 'numeric', 'gt:0', 'decimal:0,2'],
+            'payment_method_id' => [
+                'required',
+                'integer',
+                Rule::exists('payment_methods', 'id')->where(function ($query) use ($user) {
+                    $query->where('user_id', $user->id)
+                        ->whereNull('deleted_at')
+                        ->where(function ($query) {
+                            $query->where('type', 'bank')
+                                ->orWhere(function ($query) {
+                                    $query->where('type', 'card')
+                                        ->where('card_type', 'gcash');
+                                });
+                        });
+                }),
+            ],
+        ]);
 
-        return redirect()->route('seller.dashboard')->with('success', 'Withdrawal request received. Our team will process it shortly.');
+        DB::transaction(function () use ($user, $validated): void {
+            User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+
+            $amountInCents = (int) round((float) $validated['amount'] * 100);
+            $availableInCents = app(SellerWithdrawalBalance::class)->availableInCents($user->id);
+
+            if ($amountInCents > $availableInCents) {
+                throw ValidationException::withMessages([
+                    'amount' => 'The requested amount exceeds your available withdrawal balance.',
+                ]);
+            }
+
+            $paymentMethod = $user->paymentMethods()
+                ->whereNull('deleted_at')
+                ->lockForUpdate()
+                ->findOrFail($validated['payment_method_id']);
+
+            if ($paymentMethod->type === 'bank') {
+                $destination = [
+                    'bank_name' => $paymentMethod->bank_name,
+                    'account_name' => $paymentMethod->account_name,
+                    'account_number' => $paymentMethod->account_number,
+                ];
+                $complete = ! blank($destination['bank_name'])
+                    && ! blank($destination['account_name'])
+                    && ! blank($destination['account_number']);
+            } elseif ($paymentMethod->type === 'card' && $paymentMethod->card_type === 'gcash') {
+                $destination = [
+                    'bank_name' => 'GCash',
+                    'account_name' => $paymentMethod->card_holder_name,
+                    'account_number' => $paymentMethod->payout_account_number,
+                ];
+                $complete = ! blank($destination['account_name'])
+                    && ! blank($destination['account_number']);
+            } else {
+                $complete = false;
+                $destination = [];
+            }
+
+            if (! $complete) {
+                throw ValidationException::withMessages([
+                    'payment_method_id' => 'Select a bank or GCash account with complete payout details. Older GCash accounts must be re-added to enable withdrawals.',
+                ]);
+            }
+
+            Withdrawal::create([
+                'seller_id' => $user->id,
+                'payment_method_id' => $paymentMethod->id,
+                'amount' => number_format($amountInCents / 100, 2, '.', ''),
+                'bank_name' => $destination['bank_name'],
+                'account_name' => $destination['account_name'],
+                'account_number' => $destination['account_number'],
+                'status' => 'pending',
+            ]);
+        });
+
+        return redirect()->route('seller.dashboard')->with('success', 'Withdrawal request submitted for admin review.');
     }
 
     /**
@@ -668,20 +844,39 @@ class SellerDashboardController extends Controller
                 'term_years' => ['nullable', 'integer', 'min:1'],
                 'expiration_date' => ['nullable', 'date'],
                 'location' => ['nullable', 'string', 'max:255'],
+                'postal_code' => ['nullable', 'string', 'max:20'],
                 'map_location' => ['nullable', 'string', 'max:255'],
                 'crop_yield_description' => ['nullable', 'string'],
                 'land_photo_urls' => ['nullable', 'string'],
+                'land_photo_uploads' => ['nullable', 'array', 'max:10'],
+                'land_photo_uploads.*' => ['image', 'mimes:jpeg,png,jpg,webp', 'max:5120'],
                 'soil_report_url' => ['nullable', 'url'],
+                'soil_report_file' => ['nullable', 'file', 'mimes:pdf,jpeg,jpg,png', 'max:10240'],
                 'legal_document_url' => ['nullable', 'url'],
+                'legal_document_file' => ['nullable', 'file', 'mimes:pdf,jpeg,jpg,png,webp', 'max:10240'],
             ]));
         }
         $landPhotoUrls = collect(explode("\n", $data['land_photo_urls'] ?? ''))
             ->map(fn ($line) => trim($line))
             ->filter()
-            ->values()
-            ->all();
+            ->values();
+        if ($request->boolean('is_arindo')) {
+            foreach ($request->file('land_photo_uploads', []) as $photo) {
+                $path = $photo->store('arindo/land-photos', 'public');
+                $landPhotoUrls->push(Storage::disk('public')->url($path));
+            }
+        }
 
-        $data['land_photo_urls'] = $landPhotoUrls;
+        $data['land_photo_urls'] = $landPhotoUrls->all();
+        unset($data['land_photo_uploads'], $data['soil_report_file'], $data['legal_document_file']);
+        if ($request->boolean('is_arindo') && $request->hasFile('soil_report_file')) {
+            $path = $request->file('soil_report_file')->store('arindo/soil-reports', 'public');
+            $data['soil_report_url'] = Storage::disk('public')->url($path);
+        }
+        if ($request->boolean('is_arindo') && $request->hasFile('legal_document_file')) {
+            $path = $request->file('legal_document_file')->store('arindo/legal-documents', 'public');
+            $data['legal_document_url'] = Storage::disk('public')->url($path);
+        }
         unset($data['image']);
         if ($request->hasFile('image')) {
             $path = $request->file('image')->store('products', 'public');

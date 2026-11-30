@@ -165,9 +165,17 @@ class ProductSeeder extends Seeder
             ],
         ];
 
-        // Use updateOrCreate to prevent duplicates and ensure all fields are set correctly
+        // Seed initial inventory only for new demo products; never restock existing records.
         foreach ($products as $productData) {
-            Product::updateOrCreate(['name' => $productData['name']], $productData);
+            $product = Product::firstOrNew(['name' => $productData['name']]);
+            $isNewProduct = ! $product->exists;
+            $product->fill($productData);
+
+            if ($isNewProduct) {
+                $product->stock = 25;
+            }
+
+            $product->save();
         }
     }
 }

@@ -127,7 +127,7 @@
         }
 
         // Load messages for this conversation
-        $messages = $conversation->messages()->latest()->limit(50)->get()->reverse();
+        $messages = $conversation->messages()->with('product.category')->latest()->limit(50)->get()->reverse();
 
         foreach ($messages as $msg) {
             $isOutgoing = $msg->sender_id === $seller?->id;
@@ -135,6 +135,13 @@
                 'direction' => $isOutgoing ? 'outgoing' : 'incoming',
                 'text' => $msg->message,
                 'time' => $msg->created_at?->format('H:i') ?? 'Now',
+                'is_auto_reply' => $msg->category === \App\Models\Inquiry::CATEGORY_ARINDO_AUTO_REPLY,
+                'arindo' => $msg->product
+                    && $msg->category !== \App\Models\Inquiry::CATEGORY_ARINDO_AUTO_REPLY
+                    && $msg->product->is_arindo
+                    && (int) $msg->product->seller_id === (int) $seller->id
+                    ? \App\Support\ArindoMessageContext::fromProduct($msg->product)
+                    : null,
             ];
             $contactMap[$key]['messageCount']++;
         }
@@ -234,7 +241,7 @@
                 <aside data-contact-index class="border-b border-emerald-100 bg-emerald-50/40 md:border-b-0 md:border-r">
                     <div class="flex items-center justify-between border-b border-emerald-100 px-4 py-3">
                         <h4 class="text-xs font-bold uppercase tracking-[0.25em] text-slate-500">Inbox</h4>
-                        <span class="rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-700">{{ count($contacts) }}</span>
+                        <span data-inbox-count class="rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-700">{{ count($contacts) }}</span>
                     </div>
 
                     <div class="space-y-2 p-3">
@@ -250,6 +257,7 @@
                                             </div>
                                         @endif
                                         <span class="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white {{ $contact['status'] === 'online' ? 'bg-emerald-500' : 'bg-black' }}"></span>
+                                        <span data-message-count class="absolute -right-1 -top-1 hidden h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-red-600 px-1 text-[10px] font-bold leading-none text-white shadow" aria-label="0 messages sent"></span>
                                     </div>
                                     <div class="min-w-0 flex-1">
                                         <div class="flex items-center justify-between gap-2">
@@ -263,7 +271,7 @@
                                 </button>
                             @endforeach
                         @else
-                            <div class="flex min-h-[180px] flex-col items-center justify-center rounded-2xl border border-dashed border-emerald-200 bg-white/70 p-5 text-center text-slate-500">
+                            <div data-inbox-empty-state class="flex min-h-[180px] flex-col items-center justify-center rounded-2xl border border-dashed border-emerald-200 bg-white/70 p-5 text-center text-slate-500">
                                 <div class="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600"><i class="fas fa-inbox"></i></div>
                                 <p class="text-sm font-semibold text-slate-700">No conversations yet</p>
                                 <p class="mt-1 text-xs text-slate-500">Messages from users or drivers will appear here.</p>
@@ -314,7 +322,10 @@
                         @foreach($activeContact['messages'] as $message)
                             <div class="flex {{ $message['direction'] === 'incoming' ? 'justify-start' : 'justify-end' }}">
                                 <div class="max-w-[80%] rounded-2xl px-4 py-3 shadow-sm {{ $message['direction'] === 'incoming' ? 'bg-gray-100 text-slate-700' : 'bg-emerald-600 text-white' }}">
-                                    <p class="text-sm leading-6">{{ $message['text'] }}</p>
+                                    <p class="whitespace-pre-line break-words text-sm leading-6">{{ $message['text'] }}</p>
+                                    @if(!empty($message['arindo']))
+                                        @include('partials.arindo-message-card', ['arindo' => $message['arindo']])
+                                    @endif
                                     <span class="mt-2 block text-[10px] font-medium {{ $message['direction'] === 'incoming' ? 'text-slate-500' : 'text-emerald-100' }}">{{ $message['time'] }}</span>
                                 </div>
                             </div>
@@ -331,15 +342,15 @@
                         </div>
                     </div>
 
-                    <form data-chat-form data-recipient-id="{{ $activeContact['user_id'] ?? '' }}" data-recipient-name="{{ $activeContact['name'] }}" data-recipient-email="{{ $activeContact['email'] ?? '' }}" data-recipient-role="{{ $activeContact['role'] ?? 'Support' }}" method="POST" action="{{ route('inquiries.store') }}" class="border-t border-emerald-100 bg-white p-3 sm:p-4">
+                    <form data-chat-form data-recipient-id="{{ $activeContact['user_id'] ?? '' }}" data-recipient-name="{{ $activeContact['name'] }}" data-recipient-email="{{ $activeContact['email'] ?? '' }}" data-recipient-role="{{ $activeContact['role'] ?? 'Support' }}" method="POST" action="{{ route('inquiries.store') }}" class="min-w-0 border-t border-emerald-100 bg-white p-2 sm:p-4">
                         @csrf
                         <input type="hidden" name="recipient_id" value="{{ $activeContact['user_id'] ?? '' }}">
                         <input type="hidden" name="recipient_name" value="{{ $activeContact['name'] }}">
                         <input type="hidden" name="recipient_email" value="{{ $activeContact['email'] ?? '' }}">
                         <input type="hidden" name="recipient_role" value="{{ $activeContact['role'] ?? 'Support' }}">
-                        <div class="flex items-end gap-3 rounded-2xl border border-emerald-100 bg-emerald-50/40 p-2">
-                            <textarea name="message" data-chat-input rows="1" placeholder="Write a message..." class="max-h-32 min-h-[44px] flex-1 resize-none border-0 bg-transparent px-3 py-2 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none"></textarea>
-                            <button type="submit" class="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-500"><i class="fas fa-paper-plane"></i></button>
+                        <div class="flex w-full min-w-0 items-end gap-1.5 rounded-xl border border-emerald-100 bg-emerald-50/40 p-1.5 sm:gap-2">
+                            <textarea name="message" data-chat-input rows="1" placeholder="Write a message..." class="max-h-32 min-h-[44px] min-w-0 flex-1 resize-none border-0 bg-transparent px-2.5 py-2 text-base text-slate-700 placeholder:text-slate-400 focus:outline-none sm:px-3 sm:text-sm"></textarea>
+                            <button type="submit" class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-500"><i class="fas fa-paper-plane"></i></button>
                         </div>
                     </form>
                 </main>
@@ -470,7 +481,29 @@
                 const direction = message.direction === 'incoming' ? 'justify-start' : 'justify-end';
                 const bubble = message.direction === 'incoming' ? 'bg-slate-100 text-slate-700' : 'bg-emerald-600 text-white';
                 const timeClass = message.direction === 'incoming' ? 'text-slate-500' : 'text-emerald-100';
-                return '<div class="flex ' + direction + '"><div class="max-w-[80%] rounded-2xl px-4 py-3 shadow-sm ' + bubble + '"><p class="text-sm leading-6">' + (message.text || '') + '</p><span class="mt-2 block text-[10px] font-medium ' + timeClass + '">' + (message.time || 'Now') + '</span></div></div>';
+                const row = document.createElement('div');
+                row.className = 'flex ' + direction;
+                const messageBubble = document.createElement('div');
+                messageBubble.className = 'max-w-[80%] rounded-2xl px-4 py-3 shadow-sm ' + bubble;
+                if (message.is_auto_reply) {
+                    const autoReplyLabel = document.createElement('span');
+                    autoReplyLabel.className = 'mb-1 block text-[10px] font-semibold uppercase tracking-wide opacity-75';
+                    autoReplyLabel.textContent = 'Automatic reply';
+                    messageBubble.appendChild(autoReplyLabel);
+                }
+                const text = document.createElement('p');
+                text.className = 'whitespace-pre-line break-words text-sm leading-6';
+                text.textContent = message.text || '';
+                messageBubble.appendChild(text);
+                if (message.arindo && window.appendArindoMessageContext) {
+                    window.appendArindoMessageContext(messageBubble, message.arindo);
+                }
+                const time = document.createElement('span');
+                time.className = 'mt-2 block text-[10px] font-medium ' + timeClass;
+                time.textContent = message.time || 'Now';
+                messageBubble.appendChild(time);
+                row.appendChild(messageBubble);
+                return row.outerHTML;
             }).join('');
         };
 
@@ -640,6 +673,21 @@
             applyActiveContactStyles();
             updateSelectedContactState();
             showMobileChat();
+        };
+
+        window.fruitExpressAddInboxContact = function (item) {
+            contactItems.push(item);
+            item.addEventListener('click', function () {
+                setRecipient(item);
+            });
+        };
+
+        window.fruitExpressCacheThreadMessages = function (messages) {
+            const threadKey = form?.dataset.threadKey;
+            if (threadKey) {
+                threadCache[threadKey] = messages;
+                persistThreadCache();
+            }
         };
 
         const sortContactsByScore = function () {
@@ -834,6 +882,7 @@
 
                         input.value = '';
                         thread.scrollTop = thread.scrollHeight;
+                        window.dispatchEvent(new Event('fruitexpress:message-sent'));
                     })
                     .catch(function () {
                         alert('Message could not be sent. Please try again.');
@@ -847,4 +896,5 @@
         }
     });
 </script>
+@include('partials.message-inbox-updates')
 @endsection

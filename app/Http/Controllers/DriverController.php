@@ -10,11 +10,21 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use App\Models\Shipment;
 use App\Models\Notification;
+use App\Models\Order;
 use App\Services\GeocodingService;
+use App\Services\RiderCommissionRate;
+use Illuminate\Validation\ValidationException;
 
 class DriverController extends Controller
 {
-    public function dashboard(GeocodingService $geocoding)
+    private const CLAIMABLE_SHIPMENT_STATUSES = [
+        'ready_for_pickup',
+        'shipped',
+        'in_transit',
+        'out_for_delivery',
+    ];
+
+    public function dashboard(GeocodingService $geocoding, RiderCommissionRate $riderCommissionRate)
     {
         $user = Auth::user();
         abort_unless($user && $user->role === 'driver', 403);
@@ -32,43 +42,84 @@ class DriverController extends Controller
                 ->whereBetween('updated_at', [now()->startOfMonth(), now()->endOfMonth()])
                 ->count(),
         ];
-        $activeDeliveries = $this->shipmentsFor($user)->whereIn('status', ['in_transit', 'out_for_delivery'])->get();
+        $completedCommissions = $this->shipmentsFor($user)
+            ->whereIn('status', $completedStatuses)
+            ->whereNotNull('driver_commission_amount');
+        $driverPayoutMetrics = [
+            'completed' => (clone $completedCommissions)->count(),
+            'today' => (clone $completedCommissions)
+                ->whereDate('driver_commission_earned_at', today())
+                ->sum('driver_commission_amount'),
+            'week' => (clone $completedCommissions)
+                ->whereBetween('driver_commission_earned_at', [now()->startOfWeek(), now()->endOfWeek()])
+                ->sum('driver_commission_amount'),
+            'pending' => (clone $completedCommissions)
+                ->whereNull('driver_commission_paid_at')
+                ->sum('driver_commission_amount'),
+            'earned' => (clone $completedCommissions)->sum('driver_commission_amount'),
+        ];
+        $activeDeliveries = $this->shipmentsFor($user)->whereIn('status', ['ready_for_pickup', 'shipped', 'in_transit', 'out_for_delivery'])->get();
         foreach ($activeDeliveries as $delivery) {
-            $geocoding->populateOrderCoordinates($delivery->order);
+            if ($delivery->status !== 'ready_for_pickup') {
+                $geocoding->populateOrderCoordinates($delivery->order);
+            }
         }
-        $availableDeliveries = Shipment::with('order')->whereNull('driver_id')->whereIn('status', ['shipped', 'ready_for_pickup'])->latest()->get();
+        $availableDeliveries = Shipment::query()
+            ->whereNull('driver_id')
+            ->whereIn('status', self::CLAIMABLE_SHIPMENT_STATUSES)
+            ->whereHas('order', function ($query): void {
+                $query->whereIn('status', self::CLAIMABLE_SHIPMENT_STATUSES)
+                    ->where('shipping_method', Order::SHIPPING_METHOD_IN_HOUSE_RIDER);
+            })
+            ->with('order.items.product')
+            ->oldest()
+            ->get();
 
-        return view('driver.dashboard', compact('application', 'driverName', 'driverAvailable', 'activeDeliveries', 'availableDeliveries', 'performanceMetrics'));
+        $currentRiderCommissionRate = $riderCommissionRate->percentage();
+
+        return view('driver.dashboard', compact('application', 'driverName', 'driverAvailable', 'activeDeliveries', 'availableDeliveries', 'performanceMetrics', 'driverPayoutMetrics', 'currentRiderCommissionRate'));
     }
 
     public function claim(Shipment $shipment)
     {
         $user = $this->approvedDriver();
 
-        $claimed = DB::transaction(function () use ($shipment, $user) {
-            $claimed = Shipment::whereKey($shipment->id)
-                ->whereNull('driver_id')
-                ->whereIn('status', ['shipped', 'ready_for_pickup'])
-                ->update(['driver_id' => $user->id, 'status' => 'in_transit']);
+        $claimedShipment = DB::transaction(function () use ($shipment, $user): ?Shipment {
+            $lockedShipment = Shipment::query()->lockForUpdate()->findOrFail($shipment->id);
+            $order = Order::query()->lockForUpdate()->findOrFail($lockedShipment->order_id);
 
-            if ($claimed) {
-                $shipment->order()->update(['status' => 'in_transit']);
+            if (
+                $lockedShipment->driver_id !== null
+                || ! in_array($lockedShipment->status, self::CLAIMABLE_SHIPMENT_STATUSES, true)
+                || $order->status !== $lockedShipment->status
+                || $order->shipping_method !== Order::SHIPPING_METHOD_IN_HOUSE_RIDER
+            ) {
+                return null;
             }
 
-            return $claimed;
+            $lockedShipment->update(['driver_id' => $user->id]);
+
+            return $lockedShipment->fresh(['order.items.product']);
         });
 
-        if (! $claimed) {
-            return back()->with('error', 'This delivery was already claimed by another driver.');
+        if ($claimedShipment === null) {
+            return back()->with('error', 'This delivery is no longer available.');
         }
 
-        $shipment->refresh()->load('order.items.product');
-        $this->notifyDeliveryParties($shipment, 'Delivery picked up', $user->name . ' picked up your order and is now transporting it.');
+        $this->notifyDeliveryParties(
+            $claimedShipment,
+            'Rider assigned',
+            'Rider ' . $user->name . ' accepted order ' . $claimedShipment->order->order_number . '. The seller will continue to manage delivery status updates.'
+        );
 
-        return back()->with('success', 'Delivery claimed. You are now responsible for its tracking updates.');
+        return back()->with('success', 'Delivery accepted. The seller will continue to manage delivery status updates.');
     }
 
-    public function updateDelivery(Request $request, Shipment $shipment)
+    public function updateDelivery(
+        Request $request,
+        Shipment $shipment,
+        RiderCommissionRate $riderCommissionRate
+    )
     {
         $user = $this->approvedDriver();
         abort_unless((int) $shipment->driver_id === (int) $user->id, 403);
@@ -91,26 +142,75 @@ class DriverController extends Controller
         }
 
         $shipment->load('order.items.product');
-        $shipment->update(['status' => $data['status']]);
-        $this->trackingService()->updateOrderStatus(
-            $shipment->order,
-            $data['status'],
-            $data['location'] ?? null,
-            'Live update from rider ' . $user->name,
-            $data['latitude'] ?? null,
-            $data['longitude'] ?? null
-        );
+        $commissionSnapshot = null;
+        $commissionError = null;
+        try {
+            $commissionSnapshot = $this->commissionSnapshot(
+                $shipment,
+                $riderCommissionRate
+            );
+        } catch (ValidationException $exception) {
+            if ($data['status'] === 'delivered') {
+                throw $exception;
+            }
+            $commissionError = $exception->errors()['location'][0] ?? 'The rider commission estimate could not be calculated yet.';
+        }
+
+        $shipment = DB::transaction(function () use ($shipment, $data, $user, $commissionSnapshot): Shipment {
+            $lockedShipment = Shipment::query()->lockForUpdate()->findOrFail($shipment->id);
+            abort_unless((int) $lockedShipment->driver_id === (int) $user->id, 403);
+            $allowedLockedStatuses = match ($lockedShipment->status) {
+                'in_transit' => ['in_transit', 'out_for_delivery', 'delivered'],
+                'out_for_delivery' => ['out_for_delivery', 'delivered'],
+                default => [],
+            };
+            if (! in_array($data['status'], $allowedLockedStatuses, true)) {
+                throw ValidationException::withMessages([
+                    'status' => 'Delivery status cannot move backward or change after delivery.',
+                ]);
+            }
+
+            $updates = ['status' => $data['status']];
+            if ($lockedShipment->driver_commission_amount === null && $commissionSnapshot !== null) {
+                $updates = array_merge($updates, $commissionSnapshot);
+            }
+            if ($data['status'] === 'delivered' && $lockedShipment->driver_commission_earned_at === null) {
+                $updates['driver_commission_earned_at'] = now();
+            }
+
+            $lockedShipment->update($updates);
+            $order = $lockedShipment->order;
+            $this->trackingService()->updateOrderStatus(
+                $order,
+                $data['status'],
+                $data['location'] ?? null,
+                'Live update from rider ' . $user->name,
+                (float) $data['latitude'],
+                (float) $data['longitude']
+            );
+
+            return $lockedShipment->fresh(['order.items.product']);
+        });
         $this->notifyDeliveryParties($shipment, 'Delivery update: ' . str_replace('_', ' ', $data['status']), 'Rider ' . $user->name . ' reported your order as ' . str_replace('_', ' ', $data['status']) . ($data['location'] ?? null ? ' near ' . $data['location'] : '') . '.');
+
+        if ($commissionError !== null) {
+            return back()->with('warning', 'Your tracking update was saved, but the rider commission is not calculated yet. It will be retried on your next update. ' . $commissionError);
+        }
 
         return back()->with('success', 'Delivery status and location shared with the customer and seller.');
     }
 
-    public function updateLocation(Request $request, Shipment $shipment)
+    public function updateLocation(
+        Request $request,
+        Shipment $shipment,
+        RiderCommissionRate $riderCommissionRate
+    )
     {
         $user = $this->approvedDriver();
         abort_unless((int) $shipment->driver_id === (int) $user->id, 403);
 
-        if (! in_array($shipment->status, ['in_transit', 'out_for_delivery'], true)) {
+        $activeStatuses = ['ready_for_pickup', 'shipped', 'in_transit', 'out_for_delivery'];
+        if (! in_array($shipment->status, $activeStatuses, true)) {
             return response()->json(['message' => 'This delivery is not active.'], 422);
         }
 
@@ -119,24 +219,60 @@ class DriverController extends Controller
             'longitude' => ['required', 'numeric', 'between:-180,180'],
         ]);
 
-        $updatedAt = now();
-        $order = $shipment->order;
-        $order->update([
-            'driver_latitude' => $data['latitude'],
-            'driver_longitude' => $data['longitude'],
-            'driver_location_updated_at' => $updatedAt,
-        ]);
+        $shipment->load('order');
+        $commissionSnapshot = null;
+        $commissionError = null;
+        try {
+            $commissionSnapshot = $this->commissionSnapshot(
+                $shipment,
+                $riderCommissionRate
+            );
+        } catch (ValidationException $exception) {
+            $commissionError = $exception->errors()['location'][0] ?? 'The rider commission estimate could not be calculated yet.';
+        }
+
+        [$updatedAt, $shipment] = DB::transaction(function () use ($shipment, $data, $user, $commissionSnapshot, $activeStatuses): array {
+            $lockedShipment = Shipment::query()->lockForUpdate()->findOrFail($shipment->id);
+            abort_unless((int) $lockedShipment->driver_id === (int) $user->id, 403);
+            if (! in_array($lockedShipment->status, $activeStatuses, true)) {
+                throw ValidationException::withMessages([
+                    'location' => 'This delivery is no longer active.',
+                ]);
+            }
+
+            if ($lockedShipment->driver_commission_amount === null && $commissionSnapshot !== null) {
+                $lockedShipment->update($commissionSnapshot);
+            }
+
+            $updatedAt = now();
+            $order = $lockedShipment->order;
+            $order->update([
+                'driver_latitude' => $data['latitude'],
+                'driver_longitude' => $data['longitude'],
+                'driver_location_updated_at' => $updatedAt,
+            ]);
+
+            return [$updatedAt, $lockedShipment->fresh(['order'])];
+        });
 
         event(new RiderLocationUpdated(
-            $order,
+            $shipment->order,
             (float) $data['latitude'],
             (float) $data['longitude'],
             $shipment->status,
-            $order->current_location,
+            $shipment->order->current_location,
             $updatedAt->toIso8601String()
         ));
 
-        return response()->json(['updated_at' => $updatedAt->toIso8601String()]);
+        return response()->json([
+            'updated_at' => $updatedAt->toIso8601String(),
+            'commission_distance_km' => $shipment->driver_commission_distance_km,
+            'commission_rate_per_km' => $shipment->driver_commission_rate_per_km,
+            'commission_basis_amount' => $shipment->driver_commission_basis_amount,
+            'commission_rate_percent' => $shipment->driver_commission_rate_percent,
+            'commission_amount' => $shipment->driver_commission_amount,
+            'commission_error' => $commissionError,
+        ]);
     }
 
     public function analytics()
@@ -159,8 +295,41 @@ class DriverController extends Controller
     {
         $user = Auth::user();
         abort_unless($user && $user->role === 'driver', 403);
-        $shipments = $this->shipmentsFor($user)->whereIn('status', ['delivered', 'completed'])->latest('updated_at')->get();
+        $shipments = $this->shipmentsFor($user)
+            ->with('order.items.product')
+            ->whereIn('status', ['delivered', 'completed'])
+            ->latest('updated_at')
+            ->get();
         return view('driver.section', ['section' => 'history', 'shipments' => $shipments, 'driverName' => $user->name]);
+    }
+
+    public function income()
+    {
+        $user = Auth::user();
+        abort_unless($user && $user->role === 'driver', 403);
+
+        $shipments = $this->shipmentsFor($user)
+            ->whereIn('status', ['delivered', 'completed'])
+            ->latest('updated_at')
+            ->get();
+        $commissionedShipments = $shipments->whereNotNull('driver_commission_amount');
+        $incomeSummary = [
+            'deliveries' => $shipments->count(),
+            'sales_volume' => $shipments->sum(fn (Shipment $shipment) => (float) ($shipment->order?->subtotal ?? 0)),
+            'commission_earned' => $commissionedShipments->sum('driver_commission_amount'),
+            'pending_payout' => $commissionedShipments->whereNull('driver_commission_paid_at')->sum('driver_commission_amount'),
+            'paid_out' => $commissionedShipments->whereNotNull('driver_commission_paid_at')->sum('driver_commission_amount'),
+            'earned_this_month' => $commissionedShipments
+                ->filter(fn (Shipment $shipment) => $shipment->driver_commission_earned_at?->isCurrentMonth())
+                ->sum('driver_commission_amount'),
+        ];
+
+        return view('driver.section', [
+            'section' => 'income',
+            'shipments' => $shipments,
+            'driverName' => $user->name,
+            'incomeSummary' => $incomeSummary,
+        ]);
     }
 
     public function messages()
@@ -203,6 +372,7 @@ class DriverController extends Controller
             'shipping_address' => ['nullable', 'string', 'max:255'],
             'profile_photo' => ['nullable', 'image', 'mimes:jpeg,jpg,png', 'max:1024'],
             'license_serial_number' => [$application ? 'required' : 'nullable', 'string', 'max:100'],
+            'vehicle_type' => [$application ? 'required' : 'nullable', 'in:two_wheeled,four_wheeled'],
             'license_photo' => ['nullable', 'image', 'mimes:jpeg,jpg,png', 'max:5120'],
             'or_photo' => ['nullable', 'image', 'mimes:jpeg,jpg,png', 'max:5120'],
             'cr_photo' => ['nullable', 'image', 'mimes:jpeg,jpg,png', 'max:5120'],
@@ -239,7 +409,10 @@ class DriverController extends Controller
                     Storage::disk('public')->delete($application->{$field . '_path'});
                 }
             }
-            $application->update(array_merge(['license_serial_number' => $validated['license_serial_number']], $paths));
+            $application->update(array_merge([
+                'license_serial_number' => $validated['license_serial_number'],
+                'vehicle_type' => $validated['vehicle_type'] ?? $application->vehicle_type,
+            ], $paths));
         }
 
         return redirect()->route('driver.profile')->with('success', 'Driver profile updated successfully.');
@@ -268,6 +441,29 @@ class DriverController extends Controller
     private function trackingService()
     {
         return app(\App\Services\TrackingService::class);
+    }
+
+    private function commissionSnapshot(Shipment $shipment, RiderCommissionRate $riderCommissionRate): ?array
+    {
+        if ($shipment->driver_commission_amount !== null) {
+            return null;
+        }
+
+        $merchandiseSubtotal = (float) $shipment->order->subtotal;
+        if (! is_finite($merchandiseSubtotal) || $merchandiseSubtotal < 0) {
+            throw ValidationException::withMessages([
+                'location' => 'The order merchandise subtotal is invalid, so rider commission cannot be calculated.',
+            ]);
+        }
+
+        $rate = $riderCommissionRate->percentage();
+
+        return [
+            'driver_commission_basis_amount' => number_format($merchandiseSubtotal, 2, '.', ''),
+            'driver_commission_rate_percent' => number_format($rate, 2, '.', ''),
+            'driver_commission_distance_source' => 'order_subtotal_percentage',
+            'driver_commission_amount' => $riderCommissionRate->commissionAmount($merchandiseSubtotal, $rate),
+        ];
     }
 
     private function notifyDeliveryParties(Shipment $shipment, string $title, string $message): void
@@ -299,6 +495,7 @@ class DriverController extends Controller
 
         $validated = $request->validate([
             'license_serial_number' => ['required', 'string', 'max:100'],
+            'vehicle_type' => ['required', 'in:two_wheeled,four_wheeled'],
             'license_photo' => [$application ? 'nullable' : 'required', 'image', 'mimes:jpeg,jpg,png', 'max:5120'],
             'or_photo' => [$application ? 'nullable' : 'required', 'image', 'mimes:jpeg,jpg,png', 'max:5120'],
             'cr_photo' => [$application ? 'nullable' : 'required', 'image', 'mimes:jpeg,jpg,png', 'max:5120'],
@@ -329,6 +526,7 @@ class DriverController extends Controller
             }
             $application->update(array_merge([
                 'license_serial_number' => $validated['license_serial_number'],
+                'vehicle_type' => $validated['vehicle_type'],
             ], $paths, [
                 'status' => 'pending',
                 'rejection_reason' => null,
@@ -337,6 +535,7 @@ class DriverController extends Controller
         } else {
             $user->driverApplications()->create(array_merge([
                 'license_serial_number' => $validated['license_serial_number'],
+                'vehicle_type' => $validated['vehicle_type'],
             ], $paths));
         }
 

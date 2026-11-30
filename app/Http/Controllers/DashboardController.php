@@ -18,11 +18,19 @@ class DashboardController extends Controller
     {
         $user = Auth::user();
         $category = $request->query('category');
+        $searchTerm = $request->query('search');
 
         // Get all products with category relation
         $query = Product::with(['category', 'seller'])
             ->withSum('orderItems as sold_quantity', 'quantity')
             ->withAvg('reviews as average_rating', 'rating');
+
+        if ($searchTerm) {
+            $query->where(function ($query) use ($searchTerm) {
+                $query->where('name', 'LIKE', '%' . $searchTerm . '%')
+                    ->orWhere('description', 'LIKE', '%' . $searchTerm . '%');
+            });
+        }
 
         // Filter by category name (tropical, seasonal, exotic, arindo)
         if ($category) {

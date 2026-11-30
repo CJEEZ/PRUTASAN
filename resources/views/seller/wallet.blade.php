@@ -23,8 +23,8 @@
                     <p class="text-xs text-gray-500 sm:text-sm">Wallet summary and transactions</p>
                 </div>
                 <div class="text-xs text-gray-500 sm:text-sm">
-                    My Bank Account<br>
-                    <span class="font-medium text-gray-800">{{ $bankAccountLinked ? 'Linked' : 'Not linked' }}</span>
+                    My Payout Account<br>
+                    <span class="font-medium text-gray-800">{{ $payoutAccountLinked ? 'Linked' : 'Not linked' }}</span>
                 </div>
             </div>
 
@@ -74,15 +74,15 @@
                 <div class="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
                     <div class="flex gap-2 sm:gap-3">
                         <div>
-                            <div class="text-sm text-gray-500">My Bank Account</div>
-                            <div class="mt-2 text-base font-semibold text-slate-900 sm:mt-3 sm:text-lg">{{ $bankAccountLinked ? 'Linked' : 'Not linked' }}</div>
+                            <div class="text-sm text-gray-500">My Payout Account</div>
+                            <div class="mt-2 text-base font-semibold text-slate-900 sm:mt-3 sm:text-lg">{{ $payoutAccountLinked ? 'Linked' : 'Not linked' }}</div>
                             <div class="mt-1 text-xs text-gray-500 sm:mt-2 sm:text-sm">Connect your payout account to withdraw funds faster.</div>
                         </div>
                     </div>
                     <div class="mt-6 grid gap-3">
                         <div class="rounded-2xl bg-slate-50 p-4 border border-slate-200">
                             <div class="text-xs font-semibold uppercase text-gray-500">Account status</div>
-                            <div class="mt-2 text-sm text-slate-900">{{ $bankAccountLinked ? 'Connected' : 'Not linked' }}</div>
+                            <div class="mt-2 text-sm text-slate-900">{{ $payoutAccountLinked ? 'Connected' : 'Not linked' }}</div>
                         </div>
                     </div>
                 </div>
@@ -126,7 +126,7 @@
                         <tbody class="divide-y divide-slate-200">
                             @forelse($recentOrders as $order)
                                 <tr>
-                                    <td class="px-4 py-4">{{ $order->created_at->format('Y-m-d') }}</td>
+                                    <td class="px-4 py-4">{{ $order->created_at->copy()->setTimezone('Asia/Manila')->format('Y-m-d') }}</td>
                                     <td class="px-4 py-4">Order Payment #{{ $order->order_number ?? $order->id }}</td>
                                     <td class="px-4 py-4 text-emerald-600 font-semibold">+ ₱{{ number_format($order->total, 2) }}</td>
                                     <td class="px-4 py-4">

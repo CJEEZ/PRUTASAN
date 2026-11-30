@@ -4,15 +4,18 @@ namespace App\Http\Controllers;
 
 use App\Models\Product;
 use App\Services\CartService;
+use App\Services\ShippingFee;
 use Illuminate\Http\JsonResponse;
 
 class CartAjaxController extends Controller
 {
     protected CartService $cartService;
+    protected ShippingFee $shippingFee;
 
-    public function __construct(CartService $cartService)
+    public function __construct(CartService $cartService, ShippingFee $shippingFee)
     {
         $this->cartService = $cartService;
+        $this->shippingFee = $shippingFee;
     }
 
     /**
@@ -27,6 +30,7 @@ class CartAjaxController extends Controller
             return response()->json([
                 'items' => [],
                 'total' => 0,
+                'shipping' => 0,
                 'count' => 0,
             ]);
         }
@@ -50,6 +54,7 @@ class CartAjaxController extends Controller
                 'image_url' => $product->image_url,
                 'price' => $price,
                 'unit' => $product->unit,
+                'stock' => $product->stock,
                 'quantity' => $quantity,
                 'subtotal' => $subtotal,
             ];
@@ -61,6 +66,7 @@ class CartAjaxController extends Controller
         return response()->json([
             'items' => $cartItems,
             'total' => $total,
+            'shipping' => $cartItems->isEmpty() ? 0 : $this->shippingFee->amount(),
             'count' => $count,
         ]);
     }

@@ -115,10 +115,17 @@ class AdminOrderController extends Controller
 
         $order->save();
 
-        if (in_array($validated['status'], ['ready_for_pickup', 'shipped', 'in_transit', 'out_for_delivery', 'to_receive', 'delivered'], true)) {
+        if (! $order->isFarmPickup() && in_array($validated['status'], ['ready_for_pickup', 'shipped', 'in_transit', 'out_for_delivery', 'to_receive', 'delivered'], true)) {
             $shipment = $order->shipment ?: new Shipment(['order_id' => $order->id]);
-            $shipment->tracking_number = $shipment->tracking_number ?: 'F2W-' . $order->order_number;
             $shipment->status = $validated['status'] === 'to_receive' ? 'out_for_delivery' : $validated['status'];
+            if (
+                $shipment->status === 'delivered'
+                && $shipment->driver_id !== null
+                && $shipment->driver_commission_amount !== null
+                && $shipment->driver_commission_earned_at === null
+            ) {
+                $shipment->driver_commission_earned_at = now();
+            }
             $shipment->shipped_at = $shipment->shipped_at ?: now();
             $shipment->save();
         }

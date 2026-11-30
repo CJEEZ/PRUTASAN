@@ -17,7 +17,7 @@
         @forelse($applications as $application)
             <article class="p-4 bg-white shadow-sm rounded-2xl ring-1 ring-gray-100 sm:p-6">
                 <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                    <div><h2 class="text-lg font-bold text-gray-900">{{ $application->user->name }}</h2><p class="text-sm text-gray-500">{{ $application->user->email }} · Submitted {{ $application->created_at->format('M d, Y') }}</p><p class="mt-2 text-sm"><span class="font-semibold">License serial:</span> {{ $application->license_serial_number }}</p></div>
+                    <div><h2 class="text-lg font-bold text-gray-900">{{ $application->user->name }}</h2><p class="text-sm text-gray-500">{{ $application->user->email }} · Submitted {{ $application->created_at->format('M d, Y') }}</p><p class="mt-2 text-sm"><span class="font-semibold">License serial:</span> {{ $application->license_serial_number }}</p><p class="mt-1 text-sm"><span class="font-semibold">Delivery vehicle:</span> {{ $application->vehicle_type_label ?? 'Not provided' }}</p></div>
                     <span class="w-fit rounded-full px-3 py-1 text-xs font-bold {{ $application->status === 'hired' ? 'bg-blue-100 text-blue-800' : ($application->status === 'approved' ? 'bg-emerald-100 text-emerald-800' : ($application->status === 'rejected' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800')) }}">{{ ucfirst($application->status) }}</span>
                 </div>
                 <div class="grid grid-cols-1 gap-3 mt-5 sm:grid-cols-3 sm:gap-4">
